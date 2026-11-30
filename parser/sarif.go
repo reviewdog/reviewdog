@@ -108,7 +108,11 @@ func (p *SarifParser) Parse(r io.Reader) ([]*rdf.Diagnostic, error) {
 				relatedLocs = append(relatedLocs, l)
 			}
 
-			for _, location := range result.Locations {
+			locations := result.Locations
+			if len(locations) == 0 {
+				locations = []sarif.Location{{}}
+			}
+			for _, location := range locations {
 				var code *rdf.Code
 				if ruleID != "" {
 					code = &rdf.Code{
