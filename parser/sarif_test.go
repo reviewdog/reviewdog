@@ -1022,3 +1022,17 @@ func TestSarifParser_LogicalLocations(t *testing.T) {
 		})
 	}
 }
+
+func TestSARIFResultWithoutLocations(t *testing.T) {
+	input := `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"scanner"}},"results":[{"message":{"text":"Project-wide finding"},"level":"warning"}]}]}`
+	got, err := NewSarifParser().Parse(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d diagnostics, want 1", len(got))
+	}
+	if got[0].GetMessage() != "Project-wide finding" || got[0].GetLocation() != nil {
+		t.Fatalf("unexpected diagnostic: %v", got[0])
+	}
+}
