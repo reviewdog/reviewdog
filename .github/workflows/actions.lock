@@ -44,7 +44,7 @@ workflows:
         - 'reviewdog/action-setup@v1.5.0'
         - 'reviewdog/action-shellcheck@v1.35.1'
         - 'reviewdog/action-staticcheck@v1.34.1'
-        - 'reviewdog/action-typos@v1.20.0'
+        - 'reviewdog/action-typos@v1.21.0'
     '.github/workflows/verify-lockfile.yml':
         - 'actions/checkout@v7.0.1'
 dependencies:
@@ -154,9 +154,9 @@ dependencies:
         repo_id: 262723301
         uses:
             - 'reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f'
-    'reviewdog/action-typos@v1.20.0':
-        ref: 'v1.20.0'
-        commit: 'sha1-5c47488c7d57273738b3fff7daea2a1f5736a903'
+    'reviewdog/action-typos@v1.21.0':
+        ref: 'v1.21.0'
+        commit: 'sha1-638c4bf4eaf4b2d8a754590632810f1e2a9f2a5d'
         owner_id: 48765237
         repo_id: 815550125
         uses:
