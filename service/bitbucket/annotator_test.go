@@ -2,6 +2,7 @@ package bitbucket
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/reviewdog/reviewdog/filter"
@@ -157,6 +158,58 @@ func (s *AnnotatorTestSuite) TestManyComments() {
 	s.cli.AssertExpectations(s.T())
 }
 
+// More comments than a report can hold: only the first maxAnnotationsPerReport
+// are posted, because Bitbucket rejects the request that goes over the limit.
+func (s *AnnotatorTestSuite) TestMoreCommentsThanReportLimit() {
+	runners := []string{"runner1", "runner2"}
+
+	comments := make([]*reviewdog.Comment, maxAnnotationsPerReport+1)
+	for idx := range comments {
+		comments[idx] = s.buildComment(runners[1], int32(idx))
+	}
+
+	ctx, annotator := s.createAnnotator(runners)
+	s.assumeReportCreated(ctx, runners[0], reportResultPassed)
+	s.assumeTruncatedReportCreated(ctx, runners[1], len(comments))
+	s.assumeAnnotationsCreatedInBatches(ctx, runners[1], comments[:maxAnnotationsPerReport])
+
+	for _, comment := range comments {
+		s.Require().NoError(annotator.Post(ctx, comment))
+	}
+
+	s.Require().NoError(annotator.Flush(ctx))
+	s.cli.AssertExpectations(s.T())
+	s.cli.AssertNumberOfCalls(s.T(), "CreateOrUpdateAnnotations", maxAnnotationsPerReport/annotationsBatchSize)
+}
+
+func (s *AnnotatorTestSuite) TestReportLimitKeepsMostSevereComments() {
+	runners := []string{"runner1"}
+
+	// INFO comments up to the limit, then a WARNING and two ERRORs.
+	var comments []*reviewdog.Comment
+	for idx := range maxAnnotationsPerReport {
+		comments = append(comments, s.buildCommentWithSeverity(runners[0], int32(idx), rdf.Severity_INFO))
+	}
+	warning := s.buildCommentWithSeverity(runners[0], maxAnnotationsPerReport, rdf.Severity_WARNING)
+	error1 := s.buildCommentWithSeverity(runners[0], maxAnnotationsPerReport+1, rdf.Severity_ERROR)
+	error2 := s.buildCommentWithSeverity(runners[0], maxAnnotationsPerReport+2, rdf.Severity_ERROR)
+	comments = append(comments, warning, error1, error2)
+
+	// ERRORs first, then the WARNING, then INFOs in their original order.
+	expected := append([]*reviewdog.Comment{error1, error2, warning}, comments[:maxAnnotationsPerReport-3]...)
+
+	ctx, annotator := s.createAnnotator(runners)
+	s.assumeTruncatedReportCreated(ctx, runners[0], len(comments))
+	s.assumeAnnotationsCreatedInBatches(ctx, runners[0], expected)
+
+	for _, comment := range comments {
+		s.Require().NoError(annotator.Post(ctx, comment))
+	}
+
+	s.Require().NoError(annotator.Flush(ctx))
+	s.cli.AssertExpectations(s.T())
+}
+
 func (s *AnnotatorTestSuite) createAnnotator(runners []string) (context.Context, *ReportAnnotator) {
 	ctx := context.Background()
 
@@ -182,17 +235,30 @@ func (s *AnnotatorTestSuite) setupExpectedAPICalls(
 			expResult = reportResultFailed
 		}
 		s.assumeReportCreated(ctx, runner, expResult)
-
-		for start, annCount := 0, len(commentsMap[runner]); start < annCount; start += annotationsBatchSize {
-			end := start + annotationsBatchSize
-
-			if end > annCount {
-				end = annCount
-			}
-
-			s.assumeAnnotationsCreated(ctx, runner, commentsMap[runner][start:end])
-		}
+		s.assumeAnnotationsCreatedInBatches(ctx, runner, commentsMap[runner])
 	}
+}
+
+func (s *AnnotatorTestSuite) assumeAnnotationsCreatedInBatches(
+	ctx context.Context,
+	runner string,
+	comments []*reviewdog.Comment,
+) {
+	for start, annCount := 0, len(comments); start < annCount; start += annotationsBatchSize {
+		end := start + annotationsBatchSize
+
+		if end > annCount {
+			end = annCount
+		}
+
+		s.assumeAnnotationsCreated(ctx, runner, comments[start:end])
+	}
+}
+
+func (s *AnnotatorTestSuite) assumeTruncatedReportCreated(ctx context.Context, runner string, total int) {
+	report := s.buildReportReq(runner, reportResultFailed)
+	report.Details += fmt.Sprintf(" It found %d issues; the %d most severe are shown.", total, maxAnnotationsPerReport)
+	s.cli.On("CreateOrUpdateReport", ctx, report).Return(nil).Once()
 }
 
 func (s *AnnotatorTestSuite) assumeReportCreated(ctx context.Context, runner string, status string) {
@@ -257,6 +323,12 @@ func (s *AnnotatorTestSuite) buildComment(toolName string, line int32) *reviewdo
 			},
 		},
 	}
+}
+
+func (s *AnnotatorTestSuite) buildCommentWithSeverity(toolName string, line int32, severity rdf.Severity) *reviewdog.Comment {
+	comment := s.buildComment(toolName, line)
+	comment.Result.Diagnostic.Severity = severity
+	return comment
 }
 
 func (s *AnnotatorTestSuite) splitComments(comments []*reviewdog.Comment) map[string][]*reviewdog.Comment {

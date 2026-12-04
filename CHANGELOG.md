@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### :rocket: Enhancements
 
 ### :bug: Fixes
+- [#3030](https://github.com/reviewdog/reviewdog/pull/3030) Post at most 1000 annotations per `bitbucket-code-report` report, Bitbucket's limit, instead of failing with `400 Bad Request` after the first 1000. The most severe are kept, and the report details and the log say how many issues were found.
 - [#3019](https://github.com/reviewdog/reviewdog/pull/3019) Preserve SARIF findings without source locations instead of silently dropping project-wide diagnostics.
 - [#3006](https://github.com/reviewdog/reviewdog/pull/3006) Accept input that starts with a UTF-8 or UTF-16 byte order mark (e.g. Windows PowerShell's `>` / `Out-File`) for every input format instead of failing or dropping the first diagnostic.
 - [#2994](https://github.com/reviewdog/reviewdog/pull/2994) Avoid a panic when SARIF primary or related locations contain only logical location information.

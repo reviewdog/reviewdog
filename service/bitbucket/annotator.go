@@ -3,9 +3,12 @@ package bitbucket
 import (
 	"context"
 	"fmt"
+	"log"
+	"slices"
 	"sync"
 
 	"github.com/reviewdog/reviewdog"
+	"github.com/reviewdog/reviewdog/proto/rdf"
 )
 
 var _ reviewdog.CommentService = &ReportAnnotator{}
@@ -16,6 +19,10 @@ const (
 	reporter = "reviewdog"
 	// max amount of annotations in one batch call
 	annotationsBatchSize = 100
+	// max amount of annotations in one report. On Bitbucket Cloud the limit is
+	// fixed. On Bitbucket Data Center an admin can change it with
+	// plugin.bitbucket-code-insights.annotations.max; this is its default.
+	maxAnnotationsPerReport = 1000
 )
 
 // ReportAnnotator is a comment service for Bitbucket Code Insights reports.
@@ -69,6 +76,7 @@ func NewReportAnnotator(cli APIClient, owner, repo, sha string, runners []string
 			reportID(runner, reporter),
 			reportTitle(runner, reporter),
 			reportResultPending,
+			"",
 		)
 	}
 
@@ -140,11 +148,21 @@ func (r *ReportAnnotator) flushTool(
 	title := reportTitle(tool, reporter)
 	if len(comments) == 0 {
 		// if no annotation, create Passed report
-		return r.createOrUpdateReport(ctx, reportID, title, reportResultPassed)
+		return r.createOrUpdateReport(ctx, reportID, title, reportResultPassed, "")
+	}
+
+	// Bitbucket rejects the annotations request that would take a report
+	// above its limit, so only post as many annotations as a report can hold.
+	var truncatedDetails string
+	if total := len(comments); total > maxAnnotationsPerReport {
+		comments = mostSevere(comments, maxAnnotationsPerReport)
+		log.Printf("reviewdog: %s reported %d annotations, but a Bitbucket Code Insights report can hold %d; "+
+			"the %d least severe were left out", tool, total, maxAnnotationsPerReport, total-maxAnnotationsPerReport)
+		truncatedDetails = fmt.Sprintf(" It found %d issues; the %d most severe are shown.", total, maxAnnotationsPerReport)
 	}
 
 	// create report or update report first, with the failed status
-	if err := r.createOrUpdateReport(ctx, reportID, title, reportResultFailed); err != nil {
+	if err := r.createOrUpdateReport(ctx, reportID, title, reportResultFailed, truncatedDetails); err != nil {
 		return err
 	}
 
@@ -173,7 +191,30 @@ func (r *ReportAnnotator) flushTool(
 	return nil
 }
 
-func (r *ReportAnnotator) createOrUpdateReport(ctx context.Context, id, title, reportStatus string) error {
+// mostSevere returns the n most severe comments, ERROR first, then WARNING,
+// then INFO and unknown severity. Comments of the same severity keep their order.
+func mostSevere(comments []*reviewdog.Comment, n int) []*reviewdog.Comment {
+	sorted := slices.Clone(comments)
+	slices.SortStableFunc(sorted, func(a, b *reviewdog.Comment) int {
+		return severityRank(a) - severityRank(b)
+	})
+	return sorted[:n]
+}
+
+func severityRank(c *reviewdog.Comment) int {
+	switch c.Result.Diagnostic.GetSeverity() {
+	case rdf.Severity_ERROR:
+		return 0
+	case rdf.Severity_WARNING:
+		return 1
+	default:
+		return 2
+	}
+}
+
+// createOrUpdateReport creates or updates the report for a tool. extraDetails is
+// appended to the details of a failed report.
+func (r *ReportAnnotator) createOrUpdateReport(ctx context.Context, id, title, reportStatus, extraDetails string) error {
 	req := &ReportRequest{
 		ReportID:   id,
 		Owner:      r.owner,
@@ -193,6 +234,7 @@ func (r *ReportAnnotator) createOrUpdateReport(ctx context.Context, id, title, r
 		req.Details = "Please wait for Reviewdog to finish checking your code for issues."
 	default:
 		req.Details = "Woof-Woof! This report generated for you by reviewdog."
+		req.Details += extraDetails
 	}
 
 	return r.cli.CreateOrUpdateReport(ctx, req)
