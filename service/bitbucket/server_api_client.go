@@ -2,6 +2,7 @@ package bitbucket
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -83,6 +84,16 @@ func (c *ServerAPIClient) deleteReport(ctx context.Context, report *ReportReques
 
 func (c *ServerAPIClient) checkAPIError(err error, resp *http.Response, expectedCode int) error {
 	if err != nil {
+		// The generated client returns an error for any status >= 300 and keeps
+		// the response body, which holds Bitbucket's error message, in the error.
+		var apiErr insights.GenericOpenAPIError
+		if resp != nil && resp.StatusCode != expectedCode && errors.As(err, &apiErr) {
+			return UnexpectedResponseError{
+				Code: resp.StatusCode,
+				Body: apiErr.Body(),
+			}
+		}
+
 		return fmt.Errorf("bitbucket Server API error: %w", err)
 	}
 
