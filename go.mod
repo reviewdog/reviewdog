@@ -28,7 +28,7 @@ require (
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc v1.48.0
 	go.opentelemetry.io/otel/sdk v1.48.0
-	golang.org/x/build v0.0.0-20261204175015-7b27335de327
+	golang.org/x/build v0.0.0-20261204215752-52b772e896cd
 	golang.org/x/net v0.63.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
