@@ -3,6 +3,7 @@ package bitbucket
 import (
 	"context"
 	"fmt"
+	"log"
 	"sync"
 
 	"github.com/reviewdog/reviewdog"
@@ -16,6 +17,8 @@ const (
 	reporter = "reviewdog"
 	// max amount of annotations in one batch call
 	annotationsBatchSize = 100
+	// max amount of annotations in one report
+	maxAnnotationsPerReport = 1000
 )
 
 // ReportAnnotator is a comment service for Bitbucket Code Insights reports.
@@ -146,6 +149,14 @@ func (r *ReportAnnotator) flushTool(
 	// create report or update report first, with the failed status
 	if err := r.createOrUpdateReport(ctx, reportID, title, reportResultFailed); err != nil {
 		return err
+	}
+
+	// Bitbucket rejects the annotations request that would take a report
+	// above its limit, so only post as many annotations as a report can hold.
+	if len(comments) > maxAnnotationsPerReport {
+		log.Printf("reviewdog: %s reported %d annotations, but a Bitbucket Code Insights report can hold %d; only the first %d are posted",
+			tool, len(comments), maxAnnotationsPerReport, maxAnnotationsPerReport)
+		comments = comments[:maxAnnotationsPerReport]
 	}
 
 	// send comments in batches, because of the api max payload size limit
