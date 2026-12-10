@@ -318,6 +318,34 @@ $ reviewdog -f=sarif -reporter=rdjson -filter-mode=nofilter < report.sarif
   support); the default `added` filter drops it. `-filter-mode=nofilter` disables diff-based filtering,
   but it does not repair a path that resolves to nothing.
 
+#### Annotate a pull request workflow from a SARIF file
+
+If a GitHub Action writes SARIF to a file, feed that file to reviewdog in a later step. This example uses LintLang to produce SARIF. The annotations reporter uses stdout with `-filter-mode=nofilter`, so it needs no GitHub API token. Annotations can appear outside the pull request diff.
+
+```yaml
+name: Lint agent instructions
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hermes-labs-ai/lintlang@8c624b1cc71d99b57efc92148ac8d3e05209e45c # v0.9.0
+        with:
+          path: .
+          sarif-file: ${{ runner.temp }}/lintlang.sarif
+      - uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1.5.0
+        with:
+          reviewdog_version: v0.21.3
+      - run: |
+          reviewdog -f=sarif -name=LintLang -reporter=github-annotations \
+            -filter-mode=nofilter -fail-level=none < "$RUNNER_TEMP/lintlang.sarif"
+```
+
 ## Code Suggestions
 
 ![eslint reviewdog suggestion demo](https://user-images.githubusercontent.com/3797062/97085944-87233a80-165b-11eb-94a8-0a47d5e24905.png)
