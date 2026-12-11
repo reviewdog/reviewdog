@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### :rocket: Enhancements
 
 ### :bug: Fixes
+- [#3029](https://github.com/reviewdog/reviewdog/pull/3029) Show Bitbucket's error message, such as a field over its length limit, when a `bitbucket-code-report` request fails, instead of only `400 Bad Request`.
 - [#3006](https://github.com/reviewdog/reviewdog/pull/3006) Accept input that starts with a UTF-8 or UTF-16 byte order mark (e.g. Windows PowerShell's `>` / `Out-File`) for every input format instead of failing or dropping the first diagnostic.
 - [#2994](https://github.com/reviewdog/reviewdog/pull/2994) Avoid a panic when SARIF primary or related locations contain only logical location information.
 - [#3001](https://github.com/reviewdog/reviewdog/pull/3001) Parse checkstyle XML that declares a non-UTF-8 encoding such as ISO-8859-1, windows-1252, Shift_JIS or `UTF8`.
