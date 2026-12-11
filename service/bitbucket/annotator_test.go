@@ -157,6 +157,28 @@ func (s *AnnotatorTestSuite) TestManyComments() {
 	s.cli.AssertExpectations(s.T())
 }
 
+// More comments than a report can hold: only the first maxAnnotationsPerReport
+// are posted, because Bitbucket rejects the request that goes over the limit.
+func (s *AnnotatorTestSuite) TestMoreCommentsThanReportLimit() {
+	runners := []string{"runner1", "runner2"}
+
+	comments := make([]*reviewdog.Comment, maxAnnotationsPerReport+1)
+	for idx := range comments {
+		comments[idx] = s.buildComment(runners[1], int32(idx))
+	}
+
+	ctx, annotator := s.createAnnotator(runners)
+	s.setupExpectedAPICalls(ctx, runners, comments[:maxAnnotationsPerReport])
+
+	for _, comment := range comments {
+		s.Require().NoError(annotator.Post(ctx, comment))
+	}
+
+	s.Require().NoError(annotator.Flush(ctx))
+	s.cli.AssertExpectations(s.T())
+	s.cli.AssertNumberOfCalls(s.T(), "CreateOrUpdateAnnotations", maxAnnotationsPerReport/annotationsBatchSize)
+}
+
 func (s *AnnotatorTestSuite) createAnnotator(runners []string) (context.Context, *ReportAnnotator) {
 	ctx := context.Background()
 
