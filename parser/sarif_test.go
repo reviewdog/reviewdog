@@ -1023,7 +1023,7 @@ func TestSarifParser_LogicalLocations(t *testing.T) {
 	}
 }
 
-func TestSARIFResultWithoutLocations(t *testing.T) {
+func TestSarifParser_NoLocations(t *testing.T) {
 	input := `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"scanner"}},"results":[{"message":{"text":"Project-wide finding"},"level":"warning"}]}]}`
 	got, err := NewSarifParser().Parse(strings.NewReader(input))
 	if err != nil {
