@@ -320,10 +320,16 @@ $ reviewdog -f=sarif -reporter=rdjson -filter-mode=nofilter < report.sarif
 
 #### Annotate a pull request workflow from a SARIF file
 
-If a GitHub Action writes SARIF to a file, feed that file to reviewdog in a later step. This example uses LintLang to produce SARIF. The annotations reporter uses stdout with `-filter-mode=nofilter`, so it needs no GitHub API token. Annotations can appear outside the pull request diff.
+If a step writes SARIF to a file, pass it to reviewdog in a later step.
+With reviewdog v0.21.3 or later, `-reporter=github-annotations` and
+`-filter-mode=nofilter` together need no GitHub API token. Annotations
+can appear outside the pull request diff.
+
+This example assumes your project has a lockfile and lists ESLint and
+`@microsoft/eslint-formatter-sarif` as npm dependencies.
 
 ```yaml
-name: Lint agent instructions
+name: Annotate lint findings
 on: pull_request
 permissions:
   contents: read
@@ -334,16 +340,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: hermes-labs-ai/lintlang@8c624b1cc71d99b57efc92148ac8d3e05209e45c # v0.9.0
-        with:
-          path: .
-          sarif-file: ${{ runner.temp }}/lintlang.sarif
+      - run: npm ci
+      - run: |
+          # ESLint exits with 1 for lint errors. Stop on configuration errors.
+          npx eslint -f @microsoft/eslint-formatter-sarif . > "$RUNNER_TEMP/report.sarif" || test "$?" -eq 1
       - uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1.5.0
         with:
           reviewdog_version: v0.21.3
       - run: |
-          reviewdog -f=sarif -name=LintLang -reporter=github-annotations \
-            -filter-mode=nofilter -fail-level=none < "$RUNNER_TEMP/lintlang.sarif"
+          reviewdog -f=sarif -reporter=github-annotations \
+            -filter-mode=nofilter -fail-level=none < "$RUNNER_TEMP/report.sarif"
 ```
 
 ## Code Suggestions
