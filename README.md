@@ -366,7 +366,7 @@ runner:
       - <list of errorformat>
     format: <format-name> # (optional if you use `errorformat`. e.g. golint,rdjson,rdjsonl)
     name: <tool-name> # (optional. you can overwrite <tool-name> defined by runner key)
-    level: <level> # (optional. same as -level flag. [info,warning,error])
+    level: <level> # (optional. same as -level flag. [info,warning,error]. Reporter fallback, not a per-runner -fail-level)
 
   # examples
   golint:
@@ -919,7 +919,7 @@ By default (`-fail-level=none`) reviewdog will return `0` as exit code even if i
 reviewdog will exit with code 1 with `-fail-level=[any,info,warning,error]` flag if it finds at least 1 issue with severity greater than or equal to the given level.
 This can be helpful when you are using it as a step in your CI pipeline and want to mark the step failed if any error found by linter.
 
-You can also use `-level` flag to configure default report revel.
+You can also use the `-level` flag to configure the default reporter level. This is separate from `-fail-level`: `-fail-level` evaluates the severity attached to each reported diagnostic, while the runner `level` in `.reviewdog.yml` is passed to the comment service as a tool-level setting. It does not replace parsed diagnostic severity or define a different exit-code threshold for each runner. If a parser does not provide severity information, configure a format or errorformat that does rather than relying on runner `level` to supply it.
 
 ## Filter mode
 reviewdog filter results by diff and you can control how reviewdog filter results by `-filter-mode` flag.
