@@ -676,6 +676,7 @@ jobs:
 You can use public GitHub Actions to start using reviewdog with ease! :tada: :arrow_forward: :tada:
 
 - Common
+  - [Mattbusel/throng/actions/reviewdog](https://github.com/Mattbusel/throng/tree/main/actions/reviewdog) - Annotate [Throng](https://github.com/Mattbusel/throng) code review findings and preserve failed test verdicts.
   - [reviewdog/action-misspell](https://github.com/reviewdog/action-misspell) - Run [misspell](https://github.com/client9/misspell).
   - [EPMatt/reviewdog-action-prettier](https://github.com/EPMatt/reviewdog-action-prettier) - Run [Prettier](https://prettier.io/).
 - Text
