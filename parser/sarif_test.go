@@ -941,9 +941,9 @@ func TestSarifParser_ResolveURIBaseIDs(t *testing.T) {
 			want: "src/a.go",
 		},
 		{
-			name:    "parse error remains an error",
-			loc:     sarif.ArtifactLocation{URI: p("%zz")},
-			wantErr: true,
+			name: "invalid escape is kept as a plain path",
+			loc:  sarif.ArtifactLocation{URI: p("%zz")},
+			want: "%zz",
 		},
 	}
 	for _, tt := range tests {
@@ -1034,5 +1034,43 @@ func TestSarifParser_NoLocations(t *testing.T) {
 	}
 	if got[0].GetMessage() != "Project-wide finding" || got[0].GetLocation() != nil {
 		t.Fatalf("unexpected diagnostic: %v", got[0])
+	}
+}
+
+// gosec writes relative artifact URIs as plain paths without any escaping.
+func TestSarifParser_UnescapedRelativeURI(t *testing.T) {
+	tests := []struct {
+		uri  string
+		want string
+	}{
+		{uri: "100%.go", want: "100%.go"},
+		{uri: "C#/a.go", want: "C#/a.go"},
+		{uri: "q?x.go", want: "q?x.go"},
+		{uri: "dir with space/a.go", want: "dir with space/a.go"},
+		{uri: "dir%20with%20space/a.go", want: "dir with space/a.go"},
+		{uri: "sub/%C3%BCn%C3%AF/a.go", want: "sub/ünï/a.go"},
+		{uri: "sub/ünï/a.go", want: "sub/ünï/a.go"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.uri, func(t *testing.T) {
+			uri, err := json.Marshal(tt.uri)
+			if err != nil {
+				t.Fatal(err)
+			}
+			input := `{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"gosec"}},"results":[{"ruleId":"G401","level":"error","message":{"text":"Use of weak cryptographic primitive"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":` + string(uri) + `},"region":{"startLine":8,"startColumn":7}}}]}]}]}`
+			got, err := NewSarifParser().Parse(strings.NewReader(input))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 {
+				t.Fatalf("got %d diagnostics, want 1", len(got))
+			}
+			if path := filepath.ToSlash(got[0].GetLocation().GetPath()); path != tt.want {
+				t.Errorf("path = %q, want %q", path, tt.want)
+			}
+			if line := got[0].GetLocation().GetRange().GetStart().GetLine(); line != 8 {
+				t.Errorf("line = %d, want 8", line)
+			}
+		})
 	}
 }
