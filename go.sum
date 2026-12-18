@@ -41,8 +41,8 @@ cloud.google.com/go/storage v1.6.0/go.mod h1:N7U0C8pVQ/+NIKOBQyamJIeKQKkZ+mxpohl
 cloud.google.com/go/storage v1.8.0/go.mod h1:Wv1Oy7z6Yz3DshWRJFhqM/UCfaWIRTdp0RXyy7KQOVs=
 cloud.google.com/go/storage v1.10.0/go.mod h1:FLPqc6j+Ki4BU591ie1oL6qBQGu2Bl/tZ9ullr3+Kg0=
 dmitri.shuralyov.com/gpu/mtl v0.0.0-20190408044501-666a987793e9/go.mod h1:H6x//7gZCb22OMCxBHrMx7a5I7Hp++hsVxbQ4BYO7hU=
-gitea.dev/sdk v1.5.2 h1:QSLGE23EuSLpo3x+OWiWNY17j950eQqEQOl7iO1peXc=
-gitea.dev/sdk v1.5.2/go.mod h1:DGZe3Iha8Mm8ek0WvuBJI+6y6sa+EA2JeGWjTyPPajk=
+gitea.dev/sdk v1.6.0 h1:v9+j6V4UqccCTcbP+rQEZo/tUoBt8lm4cPxQbXOXi54=
+gitea.dev/sdk v1.6.0/go.mod h1:nED40XQE75d2IC+L/HQZYUCuSpi5kw8ojuXtYjuu5ik=
 github.com/42wim/httpsig v1.3.0 h1:HK2bieeZ99X9IvOoc1ST6yrhLek0f4MqlEGES2JCP3g=
 github.com/42wim/httpsig v1.3.0/go.mod h1:lgC3Yrvp4lxi1odEF1ge3kQBu/VM+SRcZQu5YwiR3dU=
 github.com/BurntSushi/toml v0.3.1/go.mod h1:xHWCNGjB5oqiDr8zfno3MHue2Ht5sIBksp03qcyfWMU=
