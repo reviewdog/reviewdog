@@ -35,7 +35,7 @@ jobs:
         with:
           persist-credentials: false
       - id: auth
-        uses: google-github-actions/auth@v3.0.0
+        uses: google-github-actions/auth@v3.1.0
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
       - uses: google-github-actions/setup-gcloud@v3.0.1

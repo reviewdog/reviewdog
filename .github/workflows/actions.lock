@@ -10,7 +10,7 @@ workflows:
     '.github/workflows/deploy-doghouse.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-go@v7.1.0'
-        - 'google-github-actions/auth@v3.0.0'
+        - 'google-github-actions/auth@v3.1.0'
         - 'google-github-actions/setup-gcloud@v3.0.1'
     '.github/workflows/depup.yml':
         - 'actions/checkout@v7.0.1'
@@ -75,9 +75,9 @@ dependencies:
         commit: 'sha1-536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
         owner_id: 9919
         repo_id: 259445878
-    'google-github-actions/auth@v3.0.0':
-        ref: 'v3.0.0'
-        commit: 'sha1-7c6bc770dae815cd3e89ee6cdf493a5fab2cc093'
+    'google-github-actions/auth@v3.1.0':
+        ref: 'v3.1.0'
+        commit: 'sha1-9f7340860df7cdfaba9f643d21e26ff0024a5e77'
         owner_id: 71461757
         repo_id: 407242578
     'google-github-actions/setup-gcloud@v3.0.1':
