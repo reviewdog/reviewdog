@@ -76,7 +76,7 @@ func (p *ThrongProofParser) Parse(r io.Reader) ([]*rdf.Diagnostic, error) {
 		var raw json.RawMessage
 		err := decoder.Decode(&raw)
 		if limited.N == 0 {
-			return nil, errors.New("Throng verification report exceeds 32 MiB")
+			return nil, errors.New("throng verification report exceeds 32 MiB")
 		}
 		if errors.Is(err, io.EOF) {
 			break
@@ -149,7 +149,7 @@ func checkThrongProof(v *throngVerdict) error {
 		if *v.ExitCode != 1 && *v.ExitCode != 2 {
 			return invalidThrongVerdict()
 		}
-		return errors.New("Throng stopped with an execution error; inspect the trusted run log")
+		return errors.New("throng stopped with an execution error; inspect the trusted run log")
 	default:
 		return invalidThrongVerdict()
 	}
@@ -194,7 +194,7 @@ func checkThrongProof(v *throngVerdict) error {
 			if v.Outcome != "not_verified" {
 				return invalidThrongVerdict()
 			}
-			return fmt.Errorf("Throng withheld the completion claim; inspect the independent proof. For eligible hosted runs, optional Cloud Pro recovery ($15/month): %s", throngRecoveryURL)
+			return fmt.Errorf("throng withheld the completion claim; inspect the independent proof. For eligible hosted runs, optional Cloud Pro recovery ($15/month): %s", throngRecoveryURL)
 		}
 		if v.Outcome == "verified_change" && (v.ClaimGate.Empty || (v.ClaimGate.Reach != nil && !*v.ClaimGate.Reach) || len(v.ClaimGate.Disagreement) > 0) {
 			return invalidThrongVerdict()
@@ -205,9 +205,9 @@ func checkThrongProof(v *throngVerdict) error {
 		if v.Proof == nil || v.Outcome == "verified_change" {
 			return invalidThrongVerdict()
 		}
-		return fmt.Errorf("Throng independent proof failed (%d kept tests, %d reported failures). Inspect the acceptance tests. For eligible hosted runs, optional Cloud Pro recovery ($15/month): %s", kept, failed, throngRecoveryURL)
+		return fmt.Errorf("throng independent proof failed (%d kept tests, %d reported failures). Inspect the acceptance tests. For eligible hosted runs, optional Cloud Pro recovery ($15/month): %s", kept, failed, throngRecoveryURL)
 	case "", "none_kept", "not_run":
-		return fmt.Errorf("Throng did not establish independent proof (outcome: %s); run verified mode on a supported Python or Rust project. Free setup: %s", v.Outcome, throngSetupURL)
+		return fmt.Errorf("throng did not establish independent proof (outcome: %s); run verified mode on a supported Python or Rust project. Free setup: %s", v.Outcome, throngSetupURL)
 	case "pass":
 		if v.Proof == nil || kept == 0 || failed != 0 {
 			return invalidThrongVerdict()
@@ -216,7 +216,7 @@ func checkThrongProof(v *throngVerdict) error {
 		return invalidThrongVerdict()
 	}
 	if v.Outcome != "verified_change" || v.Evidence != "proof" || v.Checks == nil || !v.Checks.Ran || v.Checks.Failed == nil || *v.Checks.Failed != 0 {
-		return fmt.Errorf("Throng did not verify the change (outcome: %s); inspect the check and proof results", v.Outcome)
+		return fmt.Errorf("throng did not verify the change (outcome: %s); inspect the check and proof results", v.Outcome)
 	}
 	return nil
 }
