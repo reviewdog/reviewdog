@@ -941,6 +941,23 @@ func TestSarifParser_ResolveURIBaseIDs(t *testing.T) {
 			want: "src/a.go",
 		},
 		{
+			name: "unescaped relative path with base",
+			loc:  sarif.ArtifactLocation{URI: p("100%.go"), URIBaseID: p("SRCROOT")},
+			bases: map[string]sarif.ArtifactLocation{
+				"SRCROOT": {URI: p(rootURI + "sub/")},
+			},
+			want: "sub/100%.go",
+		},
+		{
+			name: "unescaped relative path with relative base",
+			loc:  sarif.ArtifactLocation{URI: p("100%.go"), URIBaseID: p("SRCROOT")},
+			bases: map[string]sarif.ArtifactLocation{
+				"SRCROOT":  {URI: p("src/"), URIBaseID: p("REPOROOT")},
+				"REPOROOT": {URI: p(rootURI + "sub/")},
+			},
+			want: "sub/src/100%.go",
+		},
+		{
 			name: "invalid escape is kept as a plain path",
 			loc:  sarif.ArtifactLocation{URI: p("%zz")},
 			want: "%zz",

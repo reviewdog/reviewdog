@@ -208,7 +208,13 @@ func getPath(
 		}
 		base := baseURIs[urlBaseID]
 		if base.URI != nil && *base.URI != "" {
-			if u, err := url.JoinPath(*base.URI, uri); err == nil {
+			rel := uri
+			if _, err := url.Parse(rel); err != nil && !strings.HasPrefix(rel, "file:") {
+				// A plain path such as "100%.go" (see uriPath) is escaped so
+				// that it can be joined; uriPath decodes it again.
+				rel = (&url.URL{Path: rel}).String()
+			}
+			if u, err := url.JoinPath(*base.URI, rel); err == nil {
 				uri = u
 			}
 		}
