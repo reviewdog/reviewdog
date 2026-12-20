@@ -132,6 +132,10 @@ func (c *CloudAPIClient) deleteReport(ctx context.Context, report *ReportRequest
 
 func (c *CloudAPIClient) checkAPIError(err error, resp *http.Response, expectedCode int) error {
 	if err != nil {
+		if respErr, ok := httpErrorFromAPIError(err, resp); ok {
+			return respErr
+		}
+
 		return fmt.Errorf("bitbucket Cloud API error: %w", err)
 	}
 
