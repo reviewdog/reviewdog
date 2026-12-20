@@ -318,6 +318,40 @@ $ reviewdog -f=sarif -reporter=rdjson -filter-mode=nofilter < report.sarif
   support); the default `added` filter drops it. `-filter-mode=nofilter` disables diff-based filtering,
   but it does not repair a path that resolves to nothing.
 
+#### Annotate a pull request workflow from a SARIF file
+
+If a step writes SARIF to a file, pass it to reviewdog in a later step.
+With reviewdog v0.21.3 or later, `-reporter=github-annotations` and
+`-filter-mode=nofilter` together need no GitHub API token. Annotations
+can appear outside the pull request diff.
+
+This example assumes your project has a lockfile and lists ESLint and
+`@microsoft/eslint-formatter-sarif` as npm dependencies.
+
+```yaml
+name: Annotate lint findings
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - run: |
+          # ESLint exits with 1 for lint errors. Stop on configuration errors.
+          npx eslint -f @microsoft/eslint-formatter-sarif . > "$RUNNER_TEMP/report.sarif" || test "$?" -eq 1
+      - uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1.5.0
+        with:
+          reviewdog_version: v0.21.3
+      - run: |
+          reviewdog -f=sarif -reporter=github-annotations \
+            -filter-mode=nofilter -fail-level=none < "$RUNNER_TEMP/report.sarif"
+```
+
 ## Code Suggestions
 
 ![eslint reviewdog suggestion demo](https://user-images.githubusercontent.com/3797062/97085944-87233a80-165b-11eb-94a8-0a47d5e24905.png)
