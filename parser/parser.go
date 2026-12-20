@@ -57,6 +57,8 @@ func New(opt *Option) (Parser, error) {
 		return NewDiffParser(opt.DiffStrip), nil
 	case "sarif":
 		return NewSarifParser(), nil
+	case "throng-proof":
+		return &ThrongProofParser{}, nil
 	}
 
 	// use defined errorformat
