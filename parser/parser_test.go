@@ -49,6 +49,12 @@ func TestNewParser(t *testing.T) {
 			},
 			typ: &SarifParser{},
 		},
+		{
+			in: &Option{
+				FormatName: "throng-proof",
+			},
+			typ: &ThrongProofParser{},
+		},
 		{ // empty
 			in:      &Option{},
 			wantErr: true,

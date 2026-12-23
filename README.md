@@ -79,6 +79,7 @@ by diff.
   * [Diff](#diff)
   * [checkstyle format](#checkstyle-format)
   * [SARIF format](#sarif-format)
+  * [Throng independent proof](#throng-independent-proof)
 - [Code Suggestions](#code-suggestions)
 - [reviewdog config file](#reviewdog-config-file)
 - [Reporters](#reporters)
@@ -351,6 +352,51 @@ jobs:
           reviewdog -f=sarif -reporter=github-annotations \
             -filter-mode=nofilter -fail-level=none < "$RUNNER_TEMP/report.sarif"
 ```
+
+### Throng independent proof
+
+Use `-f=throng-proof` to enforce the independent proof verdict from [Throng
+0.6.0](https://github.com/Mattbusel/throng/releases/tag/v0.6.0). Throng can run a
+separate examiner that writes acceptance tests for a Python or Rust change. The
+check fails when Throng reports a failed or withheld proof, an unverified change,
+no independent proof, or an incomplete result. A successful proof has no source
+diagnostics because the evidence applies to the change as a whole.
+
+For an existing trusted Throng run, consume the complete `--json` headless stream,
+the `throng ci` JSON summary, or the final `throng.verdict/1` object in a dedicated
+PR check.
+
+```shell
+reviewdog -f=throng-proof -reporter=local < "$RUNNER_TEMP/throng-result.jsonl"
+```
+
+Keep the original command's exit status as well. The format checks whether the
+reported outcome has independent proof. The producer must bind the report to the
+same candidate revision in the trusted workflow because the verdict itself does
+not authenticate the source or identify a Git commit.
+
+To execute Throng from a Reviewdog runner in a deliberately enabled coding or
+repair workflow, first [install Throng 0.6.0](https://github.com/Mattbusel/throng/releases/tag/v0.6.0).
+Give that workflow an explicit goal and permission to run project commands, use
+the selected model provider, and edit the isolated checkout.
+
+```yaml
+runner:
+  throng-proof:
+    cmd: throng --mode verified --apply verified --json -p "$THRONG_GOAL"
+    format: throng-proof
+```
+
+```shell
+reviewdog -runners=throng-proof -reporter=local
+```
+
+Use a dedicated runner/check so failures do not prevent other Reviewdog runners
+from posting their separate findings. Parsing a saved verdict runs no model or
+repository commands. Executing the configured Throng command can incur model
+usage. For a failed or withheld proof, the check gives a recovery instruction and
+an optional link to Throng Cloud Pro for eligible hosted runs. Local verification
+remains free.
 
 ## Code Suggestions
 
