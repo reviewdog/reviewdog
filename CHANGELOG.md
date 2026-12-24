@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Match SARIF suggestions across native and slash-separated paths on Windows.
 - [#2927](https://github.com/reviewdog/reviewdog/pull/2927) Skip blank and whitespace-only lines in `-f=rdjsonl` input instead of failing to parse.
 - Cut input lines longer than 64 KiB for `-efm`, `-f=<errorformat name>` and runners with `errorformat`, instead of silently dropping every diagnostic after such a line.
-- Run in linked git worktrees and submodules, where `.git` is a file, instead of failing with `.git exist but is not a directory`.
+- [#3085](https://github.com/reviewdog/reviewdog/pull/3085) Run in linked git worktrees and submodules, where `.git` is a file, instead of failing with `.git exist but is not a directory`.
 
 ### :rotating_light: Breaking changes
 
