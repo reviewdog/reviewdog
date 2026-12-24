@@ -32,3 +32,24 @@ func TestGitRelWorkdir(t *testing.T) {
 		t.Fatalf("gitRelWorkdir() = %q, want %q", wd, want)
 	}
 }
+
+// In a linked worktree or a submodule, .git is a file pointing to the git dir.
+func TestGitRelWorkdir_gitFile(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, ".git"), []byte("gitdir: ../.git/modules/sub\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	subDir := filepath.Join(root, "cmd")
+	if err := os.Mkdir(subDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(subDir)
+
+	wd, err := GitRelWorkdir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "cmd" + string(filepath.Separator); wd != want {
+		t.Fatalf("GitRelWorkdir() = %q, want %q", wd, want)
+	}
+}
