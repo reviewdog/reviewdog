@@ -18,7 +18,9 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/reviewdog/reviewdog"
+	"github.com/reviewdog/reviewdog/diff"
 	"github.com/reviewdog/reviewdog/filter"
+	"github.com/reviewdog/reviewdog/parser"
 	"github.com/reviewdog/reviewdog/proto/rdf"
 	"github.com/reviewdog/reviewdog/service/commentutil"
 )
@@ -1494,5 +1496,48 @@ func TestGitHubPullRequest_Post_NoPermission(t *testing.T) {
 	}
 	if !strings.Contains(string(output), "test message for TestGitHubPullRequest_Post_NoPermission") {
 		t.Fatalf("fallback omitted diagnostic: %s", output)
+	}
+}
+
+func TestBuildSingleSuggestion_EmptyLineReplacementFromDiff(t *testing.T) {
+	prDiff := "diff --git a/a.cpp b/a.cpp\n--- a/a.cpp\n+++ b/a.cpp\n@@ -1,2 +1,3 @@\n int x = 1;\n+  \n int y = 2;\n"
+	fileDiffs, err := diff.ParseMultiFile(strings.NewReader(prDiff))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := map[string]struct {
+		patch string
+		want  string
+	}{
+		"clearing trailing whitespace preserves empty line": {
+			patch: "--- a/a.cpp\n+++ b/a.cpp\n@@ -1,3 +1,3 @@\n int x = 1;\n-  \n+\n int y = 2;\n",
+			want:  "```suggestion\n\n```",
+		},
+		"pure line deletion removes the whole line": {
+			patch: "--- a/a.cpp\n+++ b/a.cpp\n@@ -1,3 +1,2 @@\n int x = 1;\n-  \n int y = 2;\n",
+			want:  "```suggestion\n```",
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			diags, err := parser.NewDiffParser(1).Parse(strings.NewReader(tt.patch))
+			if err != nil {
+				t.Fatal(err)
+			}
+			checks := filter.FilterCheck(diags, fileDiffs, 1, "", filter.ModeAdded)
+			if len(checks) != 1 || len(checks[0].Diagnostic.GetSuggestions()) != 1 {
+				t.Fatalf("unexpected checks: %+v", checks)
+			}
+			c := &reviewdog.Comment{Result: checks[0]}
+			got, err := buildSingleSuggestion(c, checks[0].Diagnostic.GetSuggestions()[0])
+			if err != nil {
+				t.Fatalf("buildSingleSuggestion() error = %v", err)
+			}
+			if got != tt.want {
+				t.Errorf("buildSingleSuggestion() = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
