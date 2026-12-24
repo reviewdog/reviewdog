@@ -41,6 +41,12 @@ func (p *SarifParser) Parse(r io.Reader) ([]*rdf.Diagnostic, error) {
 		}
 		baseURIs := run.OriginalURIBaseIDS
 		rules := map[string]sarif.ReportingDescriptor{}
+		// CodeQL keeps its rules in the query packs, which are tool extensions.
+		for _, extension := range tool.Extensions {
+			for _, rule := range extension.Rules {
+				rules[rule.ID] = rule
+			}
+		}
 		for _, rule := range driver.Rules {
 			rules[rule.ID] = rule
 		}
