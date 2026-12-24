@@ -64,11 +64,9 @@ func findDotGitPath(path string) (string, error) {
 	}
 
 	for {
-		fi, err := os.Stat(filepath.Join(path, ".git"))
+		_, err := os.Stat(filepath.Join(path, ".git"))
 		if err == nil {
-			if !fi.IsDir() {
-				return "", fmt.Errorf(".git exist but is not a directory")
-			}
+			// .git is a file in linked worktrees and submodules.
 			return filepath.Join(path, ".git"), nil
 		}
 		if !os.IsNotExist(err) {
