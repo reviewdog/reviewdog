@@ -950,6 +950,9 @@ $ REVIEWDOG_SKIP_DOGHOUSE=true REVIEWDOG_GITHUB_API_TOKEN="<token>" reviewdog -r
 ```
 
 ## Exit codes
+reviewdog exits with code `2` for flag parsing errors, unknown reporters, or invalid `-f` or `-efm` options.
+It also exits with code `2` if it cannot parse the `-diff` command or if `-diff` is required but missing.
+
 By default (`-fail-level=none`) reviewdog will return `0` as exit code even if it finds errors.
 reviewdog will exit with code 1 with `-fail-level=[any,info,warning,error]` flag if it finds at least 1 issue with severity greater than or equal to the given level.
 This can be helpful when you are using it as a step in your CI pipeline and want to mark the step failed if any error found by linter.

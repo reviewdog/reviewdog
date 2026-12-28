@@ -3,14 +3,44 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/reviewdog/reviewdog"
 	"github.com/reviewdog/reviewdog/commands"
 	"github.com/reviewdog/reviewdog/filter"
 )
+
+func TestExitCode(t *testing.T) {
+	const finding = `{"message":"example","severity":"ERROR","location":{"path":"foo.go","range":{"start":{"line":1}}}}`
+	for _, tt := range []struct {
+		name  string
+		opt   option
+		stdin string
+		want  int
+	}{
+		{"default fail level", option{reporter: "local", f: "rdjsonl"}, finding, 0},
+		{"fail level reached", option{reporter: "local", f: "rdjsonl", failLevel: reviewdog.FailLevelError}, finding, 1},
+		{"malformed input", option{reporter: "local", f: "rdjsonl"}, "invalid", 1},
+		{"unknown reporter", option{reporter: "unknown", f: "rdjsonl"}, "", 2},
+		{"unknown format", option{reporter: "local", f: "unknown"}, "", 2},
+		{"invalid errorformat", option{reporter: "local", efms: strslice{"%q"}}, "", 2},
+		{"conflicting formats", option{reporter: "local", f: "rdjsonl", efms: strslice{"%m"}}, "", 2},
+		{"missing diff", option{reporter: "local", f: "rdjsonl", filterMode: filter.ModeAdded}, "", 2},
+		{"unclosed quote in diff", option{reporter: "local", f: "rdjsonl", diffCmd: "'"}, "", 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.opt.logLevel = "info"
+			err := run(strings.NewReader(tt.stdin), io.Discard, &tt.opt)
+			if got := exitCode(err); got != tt.want {
+				t.Errorf("exitCode(%v) = %d, want %d", err, got, tt.want)
+			}
+		})
+	}
+}
 
 func TestRun_local(t *testing.T) {
 	const (
