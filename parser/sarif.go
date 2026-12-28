@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/haya14busa/go-sarif/sarif"
 	"github.com/reviewdog/reviewdog/proto/rdf"
@@ -207,7 +208,13 @@ func getPath(
 		}
 		base := baseURIs[urlBaseID]
 		if base.URI != nil && *base.URI != "" {
-			if u, err := url.JoinPath(*base.URI, uri); err == nil {
+			rel := uri
+			if _, err := url.Parse(rel); err != nil && !strings.HasPrefix(rel, "file:") {
+				// A plain path such as "100%.go" (see uriPath) is escaped so
+				// that it can be joined; uriPath decodes it again.
+				rel = (&url.URL{Path: rel}).String()
+			}
+			if u, err := url.JoinPath(*base.URI, rel); err == nil {
 				uri = u
 			}
 		}
@@ -216,15 +223,38 @@ func getPath(
 		}
 		urlBaseID = *base.URIBaseID
 	}
-	parse, err := url.Parse(uri)
-	if err != nil {
-		return "", err
-	}
-	path := trimDriveLetterSlash(parse.Path)
+	path := trimDriveLetterSlash(uriPath(uri))
 	if relpath, err := filepath.Rel(basedir, path); err == nil {
 		path = relpath
 	}
 	return path, nil
+}
+
+// uriPath returns the file path a SARIF artifact URI refers to.
+//
+// SARIF requires artifact URIs to be valid URI references, but some tools
+// (gosec, for example) write a relative path as is. Such a path can hold
+// characters that are special in a URI: "100%.go" is not a valid reference,
+// and in "C#/a.go" or "a?b.go" the "#" and "?" would start a fragment or a
+// query. A relative reference never carries a meaningful fragment or query
+// here, so they are kept as part of the path, and so is a reference that does
+// not parse at all.
+func uriPath(uri string) string {
+	u, err := url.Parse(uri)
+	if err != nil {
+		return strings.TrimPrefix(uri, "file://")
+	}
+	if u.Scheme != "" || u.Host != "" {
+		return u.Path
+	}
+	path := u.Path
+	if u.RawQuery != "" || u.ForceQuery {
+		path += "?" + u.RawQuery
+	}
+	if u.Fragment != "" {
+		path += "#" + u.Fragment
+	}
+	return path
 }
 
 // trimDriveLetterSlash drops the leading slash that url.Parse leaves in front
