@@ -6,7 +6,7 @@ import (
 	"net/http"
 
 	"github.com/bradleyfalzon/ghinstallation/v2"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 )
 
 type NewGitHubClientOption struct {
@@ -33,8 +33,11 @@ func NewGitHubClient(ctx context.Context, opt *NewGitHubClientOption) (*github.C
 		return nil, fmt.Errorf("failed to create gh transport: %w", err)
 	}
 
-	client.Transport = itr
-	return github.NewClient(github.WithHTTPClient(client))
+	// ghinstallation authenticates requests in its own transport.
+	return github.NewClient(
+		github.WithTransport(itr),
+		github.WithTimeout(client.Timeout),
+	)
 }
 
 func githubAppTransport(ctx context.Context, client *http.Client, opt *NewGitHubClientOption) (http.RoundTripper, error) {

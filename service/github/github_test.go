@@ -12,9 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/kylelemons/godebug/pretty"
-	"golang.org/x/oauth2"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/reviewdog/reviewdog"
@@ -30,11 +29,7 @@ func setupGitHubClient() *github.Client {
 	if token == "" {
 		return nil
 	}
-	ts := oauth2.StaticTokenSource(
-		&oauth2.Token{AccessToken: token},
-	)
-	tc := oauth2.NewClient(context.TODO(), ts)
-	client, err := github.NewClient(github.WithHTTPClient(tc))
+	client, err := github.NewClient(github.WithAuthToken(token))
 	if err != nil {
 		return nil
 	}
@@ -306,26 +301,26 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 		}
 		want := []*github.DraftReviewComment{
 			{
-				Path: new("reviewdog.go"),
+				Path: "reviewdog.go",
 				Side: new("RIGHT"),
 				Line: new(15),
-				Body: new(commentutil.BodyPrefix + "new comment" + "\n<!-- __reviewdog__:xxxxxxxxxx -->\n"),
+				Body: commentutil.BodyPrefix + "new comment" + "\n<!-- __reviewdog__:xxxxxxxxxx -->\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body:      new(commentutil.BodyPrefix + "multiline new comment" + "\n<!-- __reviewdog__:xxxxxxxxxx -->\n"),
+				Body:      commentutil.BodyPrefix + "multiline new comment" + "\n<!-- __reviewdog__:xxxxxxxxxx -->\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"multiline suggestion comment",
 					"```suggestion",
 					"line1",
@@ -334,13 +329,13 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path: new("reviewdog.go"),
+				Path: "reviewdog.go",
 				Side: new("RIGHT"),
 				Line: new(15),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"singleline suggestion comment",
 					"```suggestion",
 					"line1",
@@ -348,28 +343,28 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"invalid lines suggestion comment",
 					invalidSuggestionPre + "GitHub comment range and suggestion line range must be same. L15-L16 v.s. L16-L17" + invalidSuggestionPost,
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(14),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"Use suggestion range as GitHub comment range if the suggestion is in diff context",
 					"```suggestion",
 					"line1",
@@ -378,15 +373,15 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(14),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"Partially invalid suggestions",
 					"```suggestion",
 					"line1",
@@ -396,82 +391,82 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					invalidSuggestionPre + "GitHub comment range and suggestion line range must be same. L14-L16 v.s. L14-L14" + invalidSuggestionPost,
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"non-line based suggestion comment (no source lines)",
 					invalidSuggestionPre + "source lines are not available" + invalidSuggestionPost,
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path: new("reviewdog.go"),
+				Path: "reviewdog.go",
 				Side: new("RIGHT"),
 				Line: new(15),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"range suggestion (single line)",
 					"```suggestion",
 					"haya14busa",
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"range suggestion (multi-line)",
 					"```suggestion",
 					"haya14busa (multi-line)",
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(17),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"range suggestion (line-break, remove)",
 					"```suggestion",
 					"line 15 (content at line 15)",
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path: new("reviewdog.go"),
+				Path: "reviewdog.go",
 				Side: new("RIGHT"),
 				Line: new(15),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"range suggestion (insert)",
 					"```suggestion",
 					"haya14busa",
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path: new("reviewdog.go"),
+				Path: "reviewdog.go",
 				Side: new("RIGHT"),
 				Line: new(15),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"multiple suggestions",
 					"```suggestion",
 					"haya1busa",
@@ -484,28 +479,28 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path: new("reviewdog.go"),
+				Path: "reviewdog.go",
 				Side: new("RIGHT"),
 				Line: new(15),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"range suggestion with start only location",
 					"```suggestion",
 					"haya14busa",
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"multiline suggestion comment including a code fence block",
 					"````suggestion",
 					"```",
@@ -514,13 +509,13 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"````",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path: new("reviewdog.go"),
+				Path: "reviewdog.go",
 				Side: new("RIGHT"),
 				Line: new(15),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"singleline suggestion comment including a code fence block",
 					"````suggestion",
 					"```",
@@ -529,15 +524,15 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"````",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"multiline suggestion comment including an empty code fence block",
 					"``````suggestion",
 					"```",
@@ -545,15 +540,15 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"``````",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"related location test",
 					"<hr>",
 					"",
@@ -565,7 +560,7 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"https://test/repo/path/blob/sha/service/github/reviewdog2.go#L14",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
 					"",
-				}, "\n")),
+				}, "\n"),
 			},
 		}
 		// Replace __reviewdog__ comment so that the test pass regardless of environments.
@@ -573,7 +568,7 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 		// replacing the metacomment string.
 		for i := 0; i < len(req.Comments); i++ {
 			metaCommentRe := regexp.MustCompile(`__reviewdog__:\S+`)
-			req.Comments[i].Body = new(metaCommentRe.ReplaceAllString(*req.Comments[i].Body, `__reviewdog__:xxxxxxxxxx`))
+			req.Comments[i].Body = metaCommentRe.ReplaceAllString(req.Comments[i].Body, `__reviewdog__:xxxxxxxxxx`)
 		}
 		if diff := pretty.Compare(want, req.Comments); diff != "" {
 			t.Errorf("req.Comments diff: (-got +want)\n%s", diff)
