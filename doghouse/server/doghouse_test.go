@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/reviewdog/reviewdog/doghouse"
 	"github.com/reviewdog/reviewdog/proto/rdf"
 )
@@ -92,26 +92,26 @@ func TestCheck_OK(t *testing.T) {
 	// cli.FakeGetPullRequestDiff = func(ctx context.Context, owner, repo string, number int, fallbackToGitCLI bool) ([]byte, error) {
 	// 	return []byte(sampleDiff), nil
 	// }
-	// cli.FakeCreateCheckRun = func(ctx context.Context, owner, repo string, opt github.CreateCheckRunOptions) (*github.CheckRun, error) {
+	// cli.FakeCreateCheckRun = func(ctx context.Context, owner, repo string, opt github.CreateCheckRunRequest) (*github.CheckRun, error) {
 	// 	if opt.Name != name {
-	// 		t.Errorf("CreateCheckRunOptions.Name = %q, want %q", opt.Name, name)
+	// 		t.Errorf("CreateCheckRunRequest.Name = %q, want %q", opt.Name, name)
 	// 	}
 	// 	if opt.HeadSHA != sha {
-	// 		t.Errorf("CreateCheckRunOptions.HeadSHA = %q, want %q", opt.HeadSHA, sha)
+	// 		t.Errorf("CreateCheckRunRequest.HeadSHA = %q, want %q", opt.HeadSHA, sha)
 	// 	}
 	// 	return &github.CheckRun{ID: github.Ptr(wantCheckID)}, nil
 	// }
-	// cli.FakeUpdateCheckRun = func(ctx context.Context, owner, repo string, checkID int64, opt github.UpdateCheckRunOptions) (*github.CheckRun, error) {
+	// cli.FakeUpdateCheckRun = func(ctx context.Context, owner, repo string, checkID int64, opt github.UpdateCheckRunRequest) (*github.CheckRun, error) {
 	// 	if checkID != wantCheckID {
 	// 		t.Errorf("UpdateCheckRun: checkID = %d, want %d", checkID, wantCheckID)
 	// 	}
 	// 	if opt.Name != name {
-	// 		t.Errorf("UpdateCheckRunOptions.Name = %q, want %q", opt.Name, name)
+	// 		t.Errorf("UpdateCheckRunRequest.Name = %q, want %q", opt.Name, name)
 	// 	}
 	// 	annotations := opt.Output.Annotations
 	// 	if len(annotations) == 0 {
 	// 		if *opt.Conclusion != conclusion {
-	// 			t.Errorf("UpdateCheckRunOptions.Conclusion = %q, want %q", *opt.Conclusion, conclusion)
+	// 			t.Errorf("UpdateCheckRunRequest.Conclusion = %q, want %q", *opt.Conclusion, conclusion)
 	// 		}
 	// 	} else {
 	// 		wantAnnotations := []*github.CheckRunAnnotation{

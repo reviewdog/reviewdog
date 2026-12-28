@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/reviewdog/reviewdog"
 	"github.com/reviewdog/reviewdog/filter"
 	"github.com/reviewdog/reviewdog/proto/rdf"
@@ -158,7 +158,7 @@ func TestCheck_OK_multiple_update_runs(t *testing.T) {
 		switch len(req.GetOutput().Annotations) {
 		case 0:
 			if req.GetConclusion() != conclusion {
-				t.Errorf("UpdateCheckRunOptions.Conclusion = %q, want %q", req.GetConclusion(), conclusion)
+				t.Errorf("UpdateCheckRunRequest.Conclusion = %q, want %q", req.GetConclusion(), conclusion)
 			}
 		case maxAnnotationsPerRequest, 1: // Expected
 		default:
@@ -280,7 +280,7 @@ func TestCheck_setToolNameForEachRun(t *testing.T) {
 	checkRunNum := 0
 	mux.HandleFunc("/repos/haya14busa/reviewdog/check-runs", func(w http.ResponseWriter, r *http.Request) {
 		checkRunNum++
-		var req github.CreateCheckRunOptions
+		var req github.CreateCheckRunRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Error(err)
 		}

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 
 	"github.com/reviewdog/reviewdog"
 	"github.com/reviewdog/reviewdog/cienv"
@@ -193,7 +193,7 @@ func (g *PullRequest) postAsReviewComment(ctx context.Context) error {
 
 	if len(reviewComments) > 0 || len(remaining) > 0 {
 		// send review comments to GitHub.
-		review := &github.PullRequestReviewRequest{
+		review := github.PullRequestReviewRequest{
 			CommitID: &g.sha,
 			Event:    new("COMMENT"),
 			Comments: reviewComments,
@@ -256,9 +256,9 @@ func buildDraftReviewComment(c *reviewdog.Comment, body string) *github.DraftRev
 	loc := c.Result.Diagnostic.GetLocation()
 	startLine, endLine := githubCommentLineRange(c)
 	r := &github.DraftReviewComment{
-		Path: new(loc.GetPath()),
+		Path: loc.GetPath(),
 		Side: new("RIGHT"),
-		Body: new(body),
+		Body: body,
 		Line: new(endLine),
 	}
 	// GitHub API: Start line must precede the end line.

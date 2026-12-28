@@ -12,10 +12,9 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/justinas/nosurf"
 	"github.com/vvakame/sdlog/aelog"
-	"golang.org/x/oauth2"
 
 	"github.com/reviewdog/reviewdog/doghouse/server"
 	"github.com/reviewdog/reviewdog/doghouse/server/cookieman"
@@ -229,11 +228,7 @@ func (g *GitHubHandler) HandleGitHubTop(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	ts := oauth2.StaticTokenSource(
-		&oauth2.Token{AccessToken: token},
-	)
-	authClient := NewAuthClient(ctx, http.DefaultTransport, ts)
-	ghcli, err := github.NewClient(github.WithHTTPClient(authClient))
+	ghcli, err := github.NewClient(github.WithAuthToken(token))
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		fmt.Fprintln(w, err)
@@ -378,11 +373,4 @@ func (g *GitHubHandler) handleRepo(ctx context.Context, ghcli *github.Client, w 
 		},
 		CSRFToken: nosurf.Token(r),
 	})
-}
-
-func NewAuthClient(ctx context.Context, base http.RoundTripper, token oauth2.TokenSource) *http.Client {
-	tc := oauth2.NewClient(ctx, token)
-	tr := tc.Transport.(*oauth2.Transport)
-	tr.Base = base
-	return tc
 }

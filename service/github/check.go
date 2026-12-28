@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/reviewdog/reviewdog"
 	"github.com/reviewdog/reviewdog/cienv"
 	"github.com/reviewdog/reviewdog/filter"
@@ -147,7 +147,7 @@ func (ch *Check) Flush(ctx context.Context) error {
 }
 
 func (ch *Check) createCheck(ctx context.Context) (*github.CheckRun, error) {
-	opt := github.CreateCheckRunOptions{
+	opt := github.CreateCheckRunRequest{
 		Name:    ch.checkName(),
 		HeadSHA: ch.SHA,
 		Status:  new("in_progress"),
@@ -171,8 +171,8 @@ func (ch *Check) postCheck(ctx context.Context, checkID int64) (*github.CheckRun
 	}
 
 	conclusion := ch.conclusion(annotations)
-	opt := github.UpdateCheckRunOptions{
-		Name:        ch.checkName(),
+	opt := github.UpdateCheckRunRequest{
+		Name:        new(ch.checkName()),
 		Status:      new("completed"),
 		Conclusion:  new(conclusion),
 		CompletedAt: &github.Timestamp{Time: time.Now()},
@@ -190,7 +190,7 @@ func (ch *Check) postCheck(ctx context.Context, checkID int64) (*github.CheckRun
 
 // updateCheckRun is UpdateCheckRun, retried while GitHub answers 404 for a
 // check run it has just created. See checkRunUpdateAttempts.
-func (ch *Check) updateCheckRun(ctx context.Context, checkID int64, opt github.UpdateCheckRunOptions) (*github.CheckRun, error) {
+func (ch *Check) updateCheckRun(ctx context.Context, checkID int64, opt github.UpdateCheckRunRequest) (*github.CheckRun, error) {
 	delay := checkRunRetryDelay
 	for attempt := 1; ; attempt++ {
 		checkRun, resp, err := ch.CLI.Checks.UpdateCheckRun(ctx, ch.Owner, ch.Repo, checkID, opt)
@@ -263,8 +263,8 @@ func (ch *Check) buildTitle(c *filter.FilteredDiagnostic) string {
 }
 
 func (ch *Check) postAnnotations(ctx context.Context, checkID int64, annotations []*github.CheckRunAnnotation) error {
-	opt := github.UpdateCheckRunOptions{
-		Name: ch.checkName(),
+	opt := github.UpdateCheckRunRequest{
+		Name: new(ch.checkName()),
 		Output: &github.CheckRunOutput{
 			Title:       new(ch.checkTitle()),
 			Summary:     new(""), // Post summary with the last request.

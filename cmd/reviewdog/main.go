@@ -19,9 +19,8 @@ import (
 
 	gitea "gitea.dev/sdk"
 	"golang.org/x/build/gerrit"
-	"golang.org/x/oauth2"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/mattn/go-shellwords"
 	"github.com/reviewdog/errorformat/fmts"
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -718,7 +717,7 @@ func githubBuildInfoWithClient(ctx context.Context) (*cienv.BuildInfo, *github.C
 	if err != nil {
 		return nil, nil, err
 	}
-	client, err := githubClient(ctx, token)
+	client, err := githubClient(token)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -763,18 +762,14 @@ func getPullRequestIDByBranchOrCommit(ctx context.Context, client *github.Client
 	return *pullRequests.Issues[0].Number, nil
 }
 
-func githubClient(ctx context.Context, token string) (*github.Client, error) {
-	ctx = context.WithValue(ctx, oauth2.HTTPClient, newHTTPClient())
-	ts := oauth2.StaticTokenSource(
-		&oauth2.Token{AccessToken: token},
-	)
-	tc := oauth2.NewClient(ctx, ts)
+func githubClient(token string) (*github.Client, error) {
 	baseURL, err := githubBaseURL()
 	if err != nil {
 		return nil, err
 	}
 	client, err := github.NewClient(
-		github.WithHTTPClient(tc),
+		github.WithTransport(newHTTPClient().Transport),
+		github.WithAuthToken(token),
 		github.WithURLs(new(baseURL.String()), nil),
 	)
 	if err != nil {
