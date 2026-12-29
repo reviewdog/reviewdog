@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### :rocket: Enhancements
 
 ### :bug: Fixes
-- Write a single report with `-reporter=rdjson` and `-reporter=sarif` when running multiple runners from `.reviewdog.yml`, instead of one JSON document per runner repeating the findings of earlier ones. Findings keep their runner name (RDJSON `source`, one SARIF run per runner).
+- [#3095](https://github.com/reviewdog/reviewdog/pull/3095) Write a single report with `-reporter=rdjson` and `-reporter=sarif` when running multiple runners from `.reviewdog.yml`, instead of one JSON document per runner repeating the findings of earlier ones. Findings keep their runner name (RDJSON `source`, one SARIF run per runner).
 - [#3030](https://github.com/reviewdog/reviewdog/pull/3030) Post at most 1000 annotations per `bitbucket-code-report` report, Bitbucket's limit, instead of failing with `400 Bad Request` after the first 1000. The most severe are kept, and the report details and the log say how many issues were found.
 - [#3029](https://github.com/reviewdog/reviewdog/pull/3029) Show Bitbucket's error message, such as a field over its length limit, when a `bitbucket-code-report` request fails, instead of only `400 Bad Request`.
 - [#3019](https://github.com/reviewdog/reviewdog/pull/3019) Preserve SARIF findings without source locations instead of silently dropping project-wide diagnostics.
