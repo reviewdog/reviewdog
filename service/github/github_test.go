@@ -1406,6 +1406,139 @@ func TestGitHubPullRequest_Post_toomany(t *testing.T) {
 	}
 }
 
+func TestGitHubPullRequest_Post_review_body_limit(t *testing.T) {
+	cwd, _ := os.Getwd()
+	defer os.Chdir(cwd)
+	moveToRootDir()
+	defer setupEnvs()()
+
+	// The first maxCommentsPerRequest comments become review comments, the
+	// remaining ones go to the review body.
+	newComments := func(remainingMessages ...string) []*reviewdog.Comment {
+		messages := append(make([]string, maxCommentsPerRequest), remainingMessages...)
+		comments := make([]*reviewdog.Comment, 0, len(messages))
+		for i, m := range messages {
+			comments = append(comments, &reviewdog.Comment{
+				Result: &filter.FilteredDiagnostic{
+					Diagnostic: &rdf.Diagnostic{
+						Location: &rdf.Location{
+							Path:  "reviewdog.go",
+							Range: &rdf.Range{Start: &rdf.Position{Line: int32(i + 1)}},
+						},
+						Message: m,
+					},
+					InDiffFile:    true,
+					InDiffContext: true,
+				},
+				ToolName: "tool",
+			})
+		}
+		return comments
+	}
+	repeat := func(message string, n int) []string {
+		messages := make([]string, n)
+		for i := range messages {
+			messages[i] = message
+		}
+		return messages
+	}
+	// Size of the body around a single remaining message.
+	overhead := len((&PullRequest{}).remainingCommentsSummary(newComments("")[maxCommentsPerRequest:], "https://test/repo/path/blob/sha", ""))
+	droppedAll := len("\n... (Too many comments. Dropped 1 of 1 remaining comments)\n")
+
+	tests := []struct {
+		name        string
+		remaining   []string
+		wantPosted  int
+		wantDropped string
+	}{
+		{
+			name:       "all remaining comments fit",
+			remaining:  repeat("short message", 100),
+			wantPosted: 100,
+		},
+		{
+			name:        "too many remaining comments",
+			remaining:   repeat(strings.Repeat("a", 900), 200),
+			wantPosted:  62,
+			wantDropped: "Dropped 138 of 200 remaining comments",
+		},
+		{
+			name:        "multibyte messages",
+			remaining:   repeat(strings.Repeat("あ", 300), 200),
+			wantPosted:  62,
+			wantDropped: "Dropped 138 of 200 remaining comments",
+		},
+		{
+			name:        "one oversized comment does not drop the others",
+			remaining:   []string{"before", strings.Repeat("a", maxReviewBodySize), "after"},
+			wantPosted:  2,
+			wantDropped: "Dropped 1 of 3 remaining comments",
+		},
+		{
+			name:       "up to the room kept for the dropped message",
+			remaining:  []string{strings.Repeat("a", maxReviewBodySize-overhead-droppedAll)},
+			wantPosted: 1,
+		},
+		{
+			name:        "one byte into the room kept for the dropped message",
+			remaining:   []string{strings.Repeat("a", maxReviewBodySize-overhead-droppedAll+1)},
+			wantDropped: "Dropped 1 of 1 remaining comments",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var review github.PullRequestReviewRequest
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /repos/o/r/pulls/14/comments", func(w http.ResponseWriter, r *http.Request) {
+				w.Write([]byte("[]"))
+			})
+			mux.HandleFunc("POST /repos/o/r/pulls/14/reviews", func(w http.ResponseWriter, r *http.Request) {
+				if err := json.NewDecoder(r.Body).Decode(&review); err != nil {
+					t.Error(err)
+				}
+				if len(review.GetBody()) > 65536 {
+					w.WriteHeader(http.StatusUnprocessableEntity)
+					w.Write([]byte(`{"message":"Unprocessable Entity","errors":["Body is too long (maximum is 65536 characters)"]}`))
+				}
+			})
+			mux.HandleFunc("GET /repos/o/r", func(w http.ResponseWriter, r *http.Request) {
+				w.Write([]byte(`{"html_url":"https://test/repo/path"}`))
+			})
+			ts := httptest.NewServer(mux)
+			defer ts.Close()
+
+			g := NewGitHubPullRequest(newGitHubClient(t, ts.URL), "o", "r", 14, "sha", "warning", "tool-name")
+			for _, c := range newComments(tt.remaining...) {
+				if err := g.Post(context.Background(), c); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := g.Flush(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := len(review.Comments); got != maxCommentsPerRequest {
+				t.Errorf("got %d review comments, want %d", got, maxCommentsPerRequest)
+			}
+			body := review.GetBody()
+			if got := strings.Count(body, "<hr>"); got != tt.wantPosted {
+				t.Errorf("got %d comments in the review body, want %d", got, tt.wantPosted)
+			}
+			if tt.wantDropped == "" {
+				if strings.Contains(body, "Dropped") {
+					t.Error("the review body says that comments were dropped")
+				}
+			} else if !strings.Contains(body, tt.wantDropped) {
+				t.Errorf("the review body does not contain %q", tt.wantDropped)
+			}
+			if o, c := strings.Count(body, "<details>"), strings.Count(body, "</details>"); o != c || o != min(tt.wantPosted, 1) {
+				t.Errorf("got %d opening and %d closing details tags", o, c)
+			}
+		})
+	}
+}
+
 func TestGitHubPullRequest_Post_NoPermission(t *testing.T) {
 	stdout := os.Stdout
 	r, w, err := os.Pipe()
