@@ -67,7 +67,7 @@ type option struct {
 }
 
 const (
-	diffCmdDoc    = `diff command (e.g. "git diff") for local reporters. Do not use --relative flag for git command.`
+	diffCmdDoc    = `diff command (e.g. "git diff") for local reporters and GitHub annotation reporters. Do not use --relative flag for git command.`
 	diffStripDoc  = "strip NUM leading components from diff file names (equivalent to 'patch -p') (default is 1 for git diff)"
 	efmsDoc       = `list of supported machine-readable format and errorformat (https://github.com/reviewdog/errorformat)`
 	fDoc          = `format name (run -list to see supported format name) for input. It's also used as tool name in review comment if -name is empty`
@@ -336,6 +336,17 @@ func run(r io.Reader, w io.Writer, opt *option) error {
 			// No diff or pull request lookup is needed when reporting all diagnostics.
 			cs = githubutils.NewGitHubActionLogWriter(opt.level)
 			ds = &reviewdog.EmptyDiff{}
+			break
+		}
+		if opt.diffCmd != "" {
+			// The diff is supplied locally, so no GitHub API token or CI
+			// metadata is needed to filter the diagnostics.
+			var err error
+			ds, err = diffService(opt.diffCmd, opt.diffStrip)
+			if err != nil {
+				return err
+			}
+			cs = githubutils.NewGitHubActionLogWriter(opt.level)
 			break
 		}
 		var err error
