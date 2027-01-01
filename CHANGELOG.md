@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#2927](https://github.com/reviewdog/reviewdog/pull/2927) Skip blank and whitespace-only lines in `-f=rdjsonl` input instead of failing to parse.
 - Cut input lines longer than 64 KiB for `-efm`, `-f=<errorformat name>` and runners with `errorformat`, instead of silently dropping every diagnostic after such a line.
 - [#3085](https://github.com/reviewdog/reviewdog/pull/3085) Run in linked git worktrees and submodules, where `.git` is a file, instead of failing with `.git exist but is not a directory`.
+- Accept Gitea and Forgejo servers with a pre-release version, such as `18.0.0-dev`, in `gitea-pr-review` instead of failing with `does not satisfy version constraint >=1.17.0`.
 
 ### :rotating_light: Breaking changes
 

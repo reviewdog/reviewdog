@@ -21,6 +21,7 @@ import (
 	"golang.org/x/build/gerrit"
 
 	"github.com/google/go-github/v94/github"
+	"github.com/hashicorp/go-version"
 	"github.com/mattn/go-shellwords"
 	"github.com/reviewdog/errorformat/fmts"
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -636,7 +637,30 @@ func giteaClient(ctx context.Context, url, token string) (*gitea.Client, error) 
 		return nil, err
 	}
 
-	return client, client.CheckServerVersionConstraint(ctx, ">=1.17.0")
+	return client, checkGiteaVersion(ctx, client, url)
+}
+
+// minGiteaVersion is the oldest Gitea version the gitea-pr-review reporter
+// supports.
+var minGiteaVersion = version.Must(version.NewVersion("1.17.0"))
+
+// checkGiteaVersion returns an error if the server is older than
+// minGiteaVersion. It compares the version without its pre-release part: a
+// constraint such as ">=1.17.0" rejects every pre-release version, for example
+// "18.0.0-dev-447-028734c00e+gitea-1.22.0" of Forgejo.
+func checkGiteaVersion(ctx context.Context, client *gitea.Client, url string) error {
+	raw, _, err := client.Meta.ServerVersion(ctx)
+	if err != nil {
+		return err
+	}
+	serverVersion, err := version.NewVersion(raw)
+	if err != nil {
+		return fmt.Errorf("failed to parse the version of the gitea server at %s: %w", url, err)
+	}
+	if serverVersion.Core().LessThan(minGiteaVersion) {
+		return fmt.Errorf("gitea server at %s has version %s, but reviewdog needs %s or later", url, raw, minGiteaVersion)
+	}
+	return nil
 }
 
 func githubService(ctx context.Context, opt *option) (gs *githubservice.PullRequest, isPR bool, err error) {
