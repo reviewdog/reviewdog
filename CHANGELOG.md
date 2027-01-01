@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### :rocket: Enhancements
 
 ### :bug: Fixes
+- [#3077](https://github.com/reviewdog/reviewdog/pull/3077) Use the severity and help link of SARIF rules that are defined in tool extensions, as CodeQL does in GitHub Actions.
 - [#3030](https://github.com/reviewdog/reviewdog/pull/3030) Post at most 1000 annotations per `bitbucket-code-report` report, Bitbucket's limit, instead of failing with `400 Bad Request` after the first 1000. The most severe are kept, and the report details and the log say how many issues were found.
 - [#3029](https://github.com/reviewdog/reviewdog/pull/3029) Show Bitbucket's error message, such as a field over its length limit, when a `bitbucket-code-report` request fails, instead of only `400 Bad Request`.
 - [#3019](https://github.com/reviewdog/reviewdog/pull/3019) Preserve SARIF findings without source locations instead of silently dropping project-wide diagnostics.
@@ -22,7 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Match SARIF suggestions across native and slash-separated paths on Windows.
 - [#2927](https://github.com/reviewdog/reviewdog/pull/2927) Skip blank and whitespace-only lines in `-f=rdjsonl` input instead of failing to parse.
 - Cut input lines longer than 64 KiB for `-efm`, `-f=<errorformat name>` and runners with `errorformat`, instead of silently dropping every diagnostic after such a line.
-- Keep suggestions with an indented fenced code block, such as one in a Markdown list, in one piece instead of ending them at the inner closing fence.
+- [#3085](https://github.com/reviewdog/reviewdog/pull/3085) Run in linked git worktrees and submodules, where `.git` is a file, instead of failing with `.git exist but is not a directory`.
+- [#3100](https://github.com/reviewdog/reviewdog/pull/3100) Keep suggestions with an indented fenced code block, such as one in a Markdown list, in one piece instead of ending them at the inner closing fence.
 
 ### :rotating_light: Breaking changes
 
