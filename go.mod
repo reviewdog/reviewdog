@@ -20,7 +20,7 @@ require (
 	github.com/mattn/go-shellwords v1.0.18
 	github.com/rakyll/statik v0.1.8
 	github.com/reva2/bitbucket-insights-api v1.0.0
-	github.com/reviewdog/errorformat v0.0.0-20261224070453-de3c288cc8c5
+	github.com/reviewdog/errorformat v0.0.0-20270101150048-cef80e6289d7
 	github.com/reviewdog/go-bitbucket v0.0.0-20201024094602-708c3f6a7de0
 	github.com/stretchr/testify v1.12.1
 	github.com/vvakame/sdlog v1.2.0
