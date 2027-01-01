@@ -5,10 +5,25 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 
 	"github.com/haya14busa/go-sarif/sarif"
 	"github.com/reviewdog/reviewdog/proto/rdf"
 	"google.golang.org/protobuf/encoding/protojson"
+)
+
+// SingleDocumentCommentService is a BulkCommentService which writes all
+// comments as one document, so Flush must be called only once, after the
+// comments of every tool are posted.
+type SingleDocumentCommentService interface {
+	BulkCommentService
+	singleDocument()
+}
+
+var (
+	_ SingleDocumentCommentService = &RDJSONCommentWriter{}
+	_ SingleDocumentCommentService = &SARIFCommentWriter{}
 )
 
 var _ CommentService = &RawCommentWriter{}
@@ -126,6 +141,8 @@ func (cw *RDJSONCommentWriter) Post(_ context.Context, c *Comment) error {
 
 func (*RDJSONCommentWriter) ShouldPrependGitRelDir() bool { return false }
 
+func (*RDJSONCommentWriter) singleDocument() {}
+
 func (cw *RDJSONCommentWriter) Flush(_ context.Context) error {
 	result := &rdf.DiagnosticResult{
 		Source: &rdf.Source{
@@ -136,6 +153,10 @@ func (cw *RDJSONCommentWriter) Flush(_ context.Context) error {
 	for _, c := range cw.comments {
 		// Remove OriginalOutput. It's used internally and we shouldn't expose it as output.
 		c.Result.Diagnostic.OriginalOutput = ""
+		// Keep the tool name of each runner in project mode.
+		if cw.toolName == "" && c.ToolName != "" && c.Result.Diagnostic.GetSource().GetName() == "" {
+			c.Result.Diagnostic.Source = &rdf.Source{Name: c.ToolName}
+		}
 		result.Diagnostics = append(result.Diagnostics, c.Result.Diagnostic)
 	}
 	b, err := protojson.MarshalOptions{
@@ -177,17 +198,41 @@ func (cw *SARIFCommentWriter) Post(_ context.Context, c *Comment) error {
 
 func (*SARIFCommentWriter) ShouldPrependGitRelDir() bool { return false }
 
+func (*SARIFCommentWriter) singleDocument() {}
+
+// Flush writes a SARIF log. Without a tool name, it has one run per runner.
 func (cw *SARIFCommentWriter) Flush(_ context.Context) error {
+	byTool := make(map[string][]*Comment)
+	for _, c := range cw.comments {
+		name := cw.toolName
+		if name == "" {
+			name = c.ToolName
+		}
+		byTool[name] = append(byTool[name], c)
+	}
+	if len(byTool) == 0 {
+		byTool[cw.toolName] = nil
+	}
+	slf := sarif.NewSarif()
+	for _, name := range slices.Sorted(maps.Keys(byTool)) {
+		slf.Runs = append(slf.Runs, sarifRun(name, byTool[name]))
+	}
+	encoder := json.NewEncoder(cw.w)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(slf)
+}
+
+func sarifRun(toolName string, comments []*Comment) sarif.Run {
 	run := sarif.Run{
 		Tool: sarif.Tool{
 			Driver: sarif.ToolComponent{
-				Name:  cw.toolName,
+				Name:  toolName,
 				Rules: make([]sarif.ReportingDescriptor, 0),
 			},
 		},
 	}
 	seenRules := make(map[string]bool)
-	for _, c := range cw.comments {
+	for _, c := range comments {
 		result := sarif.Result{
 			Message: sarif.Message{
 				Text: sarif.String(c.Result.Diagnostic.Message),
@@ -255,11 +300,7 @@ func (cw *SARIFCommentWriter) Flush(_ context.Context) error {
 		}
 		run.Results = append(run.Results, result)
 	}
-	slf := sarif.NewSarif()
-	slf.Runs = []sarif.Run{run}
-	encoder := json.NewEncoder(cw.w)
-	encoder.SetIndent("", "  ")
-	return encoder.Encode(slf)
+	return run
 }
 
 func range2region(rng *rdf.Range) *sarif.Region {

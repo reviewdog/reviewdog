@@ -111,6 +111,12 @@ func Run(ctx context.Context, conf *Config, runners map[string]bool, c reviewdog
 	if err != nil {
 		return err
 	}
+	// RDJSON and SARIF output is one document for all runners: hide Flush from
+	// the per runner calls below and call it once at the end.
+	report, isReport := c.(reviewdog.SingleDocumentCommentService)
+	if isReport {
+		c = struct{ reviewdog.CommentService }{report}
+	}
 	var errs []error
 	results.Range(func(toolname string, result *reviewdog.Result) {
 		if err := result.CheckUnexpectedFailure(); err != nil {
@@ -124,6 +130,9 @@ func Run(ctx context.Context, conf *Config, runners map[string]bool, c reviewdog
 			errs = append(errs, err)
 		}
 	})
+	if isReport {
+		errs = append(errs, report.Flush(ctx))
+	}
 	return errors.Join(errs...)
 }
 
