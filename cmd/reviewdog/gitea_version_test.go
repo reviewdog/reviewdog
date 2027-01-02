@@ -13,6 +13,7 @@ func TestGiteaClient_serverVersion(t *testing.T) {
 		wantErr bool
 	}{
 		{version: "1.17.0"},
+		{version: "1.17.0-rc1"},
 		{version: "1.25.3"},
 		{version: "1.26.0+dev-12-g0123456789"},
 		{version: "1.26.0-rc0"},
