@@ -481,7 +481,7 @@ func TestRunAndParse_TeeError(t *testing.T) {
 
 	r, w := io.Pipe()
 	_ = r.Close()
-	defer w.Close()
+	defer func() { _ = w.Close() }()
 	old := defaultTeeStdout
 	defaultTeeStdout = w
 	defer func() { defaultTeeStdout = old }()
