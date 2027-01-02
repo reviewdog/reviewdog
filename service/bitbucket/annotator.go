@@ -4,11 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"slices"
 	"sync"
 
 	"github.com/reviewdog/reviewdog"
-	"github.com/reviewdog/reviewdog/proto/rdf"
+	"github.com/reviewdog/reviewdog/service/commentutil"
 )
 
 var _ reviewdog.CommentService = &ReportAnnotator{}
@@ -155,7 +154,7 @@ func (r *ReportAnnotator) flushTool(
 	// above its limit, so only post as many annotations as a report can hold.
 	var truncatedDetails string
 	if total := len(comments); total > maxAnnotationsPerReport {
-		comments = mostSevere(comments, maxAnnotationsPerReport)
+		comments = commentutil.SortBySeverity(comments)[:maxAnnotationsPerReport]
 		log.Printf("reviewdog: %s reported %d annotations, but a Bitbucket Code Insights report can hold %d; "+
 			"the %d least severe were left out", tool, total, maxAnnotationsPerReport, total-maxAnnotationsPerReport)
 		truncatedDetails = fmt.Sprintf(" It found %d issues; the %d most severe are shown.", total, maxAnnotationsPerReport)
@@ -189,27 +188,6 @@ func (r *ReportAnnotator) flushTool(
 	}
 
 	return nil
-}
-
-// mostSevere returns the n most severe comments, ERROR first, then WARNING,
-// then INFO and unknown severity. Comments of the same severity keep their order.
-func mostSevere(comments []*reviewdog.Comment, n int) []*reviewdog.Comment {
-	sorted := slices.Clone(comments)
-	slices.SortStableFunc(sorted, func(a, b *reviewdog.Comment) int {
-		return severityRank(a) - severityRank(b)
-	})
-	return sorted[:n]
-}
-
-func severityRank(c *reviewdog.Comment) int {
-	switch c.Result.Diagnostic.GetSeverity() {
-	case rdf.Severity_ERROR:
-		return 0
-	case rdf.Severity_WARNING:
-		return 1
-	default:
-		return 2
-	}
 }
 
 // createOrUpdateReport creates or updates the report for a tool. extraDetails is

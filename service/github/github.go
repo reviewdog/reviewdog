@@ -321,42 +321,52 @@ func (g *PullRequest) remainingCommentsSummary(remaining []*reviewdog.Comment, b
 	if len(remaining) == 0 {
 		return ""
 	}
-	perTool := make(map[string][]*reviewdog.Comment)
-	for _, c := range remaining {
-		perTool[c.ToolName] = append(perTool[c.ToolName], c)
-	}
-	var sb strings.Builder
-	sb.WriteString("Remaining comments which cannot be posted as a review comment to avoid GitHub Rate Limit\n")
-	sb.WriteString("\n")
+	const header = "Remaining comments which cannot be posted as a review comment to avoid GitHub Rate Limit\n\n"
 	const detailsEnd = "</details>\n"
+	detailsStart := func(tool string) string {
+		return fmt.Sprintf("<details>\n<summary>%s</summary>\n\n", tool)
+	}
 	droppedMsg := func(n int) string {
 		return fmt.Sprintf("\n... (Too many comments. Dropped %d of %d remaining comments)\n", n, len(remaining))
 	}
-	// Leave room for the lines written after the last comment.
-	limit := maxReviewBodySize - len(detailsEnd) - len(droppedMsg(len(remaining)))
-	dropped := 0
-	for tool, comments := range perTool {
-		detailsStart := fmt.Sprintf("<details>\n<summary>%s</summary>\n\n", tool)
-		opened := false
-		for _, c := range comments {
-			entry := fmt.Sprintf("<hr>\n\n%s\n\n%s\n\n", commentutil.MarkdownComment(c),
-				githubCodeSnippetURL(baseURL, gitRootPath, c.Result.Diagnostic.GetLocation()))
-			if !opened {
-				entry = detailsStart + entry
-			}
-			if sb.Len()+len(entry) > limit {
-				dropped++
-				continue
-			}
-			sb.WriteString(entry)
-			opened = true
+
+	// Choose the comments that fit, the most severe first.
+	size := len(header) + len(droppedMsg(len(remaining)))
+	entries := make(map[*reviewdog.Comment]string, len(remaining))
+	opened := make(map[string]bool)
+	for _, c := range commentutil.SortBySeverity(remaining) {
+		entry := fmt.Sprintf("<hr>\n\n%s\n\n%s\n\n", commentutil.MarkdownComment(c),
+			githubCodeSnippetURL(baseURL, gitRootPath, c.Result.Diagnostic.GetLocation()))
+		entrySize := len(entry)
+		if !opened[c.ToolName] {
+			entrySize += len(detailsStart(c.ToolName)) + len(detailsEnd)
 		}
-		if opened {
-			sb.WriteString(detailsEnd)
+		if size+entrySize > maxReviewBodySize {
+			continue
+		}
+		size += entrySize
+		entries[c] = entry
+		opened[c.ToolName] = true
+	}
+
+	// Write the chosen comments in their original order.
+	perTool := make(map[string][]string)
+	for _, c := range remaining {
+		if entry, ok := entries[c]; ok {
+			perTool[c.ToolName] = append(perTool[c.ToolName], entry)
 		}
 	}
-	if dropped > 0 {
-		log.Printf("reviewdog: dropped %d of %d remaining comments to keep the review body within GitHub's limit", dropped, len(remaining))
+	var sb strings.Builder
+	sb.WriteString(header)
+	for tool, toolEntries := range perTool {
+		sb.WriteString(detailsStart(tool))
+		for _, entry := range toolEntries {
+			sb.WriteString(entry)
+		}
+		sb.WriteString(detailsEnd)
+	}
+	if dropped := len(remaining) - len(entries); dropped > 0 {
+		log.Printf("reviewdog: dropped %d of %d remaining comments, the least severe first, to keep the review body within GitHub's limit", dropped, len(remaining))
 		sb.WriteString(droppedMsg(dropped))
 	}
 	return sb.String()

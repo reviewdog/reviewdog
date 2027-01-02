@@ -1539,6 +1539,99 @@ func TestGitHubPullRequest_Post_review_body_limit(t *testing.T) {
 	}
 }
 
+func TestGitHubPullRequest_remainingCommentsSummary_severity(t *testing.T) {
+	newComment := func(tool, name string, severity rdf.Severity, size int) *reviewdog.Comment {
+		return &reviewdog.Comment{
+			Result: &filter.FilteredDiagnostic{
+				Diagnostic: &rdf.Diagnostic{
+					Location: &rdf.Location{Path: "reviewdog.go"},
+					Message:  "<" + name + ">" + strings.Repeat("a", size),
+					Severity: severity,
+				},
+			},
+			ToolName: tool,
+		}
+	}
+	const (
+		small = 10
+		large = 25000 // only two of these fit
+	)
+	tests := []struct {
+		name     string
+		comments []*reviewdog.Comment
+		want     []string // in the order of the body
+		dropped  string
+	}{
+		{
+			name: "keep the order when everything fits",
+			comments: []*reviewdog.Comment{
+				newComment("tool", "info", rdf.Severity_INFO, small),
+				newComment("tool", "error", rdf.Severity_ERROR, small),
+				newComment("tool", "warning", rdf.Severity_WARNING, small),
+			},
+			want: []string{"info", "error", "warning"},
+		},
+		{
+			name: "drop the least severe and keep the order of the others",
+			comments: []*reviewdog.Comment{
+				newComment("tool", "unknown", rdf.Severity_UNKNOWN_SEVERITY, large),
+				newComment("tool", "info", rdf.Severity_INFO, large),
+				newComment("tool", "warning", rdf.Severity_WARNING, large),
+				newComment("tool", "error", rdf.Severity_ERROR, large),
+			},
+			want:    []string{"warning", "error"},
+			dropped: "Dropped 2 of 4 remaining comments",
+		},
+		{
+			name: "the first ones win within a severity",
+			comments: []*reviewdog.Comment{
+				newComment("tool", "error1", rdf.Severity_ERROR, large),
+				newComment("tool", "error2", rdf.Severity_ERROR, large),
+				newComment("tool", "error3", rdf.Severity_ERROR, large),
+			},
+			want:    []string{"error1", "error2"},
+			dropped: "Dropped 1 of 3 remaining comments",
+		},
+		{
+			name: "compare severity across tools",
+			comments: []*reviewdog.Comment{
+				newComment("tool1", "info1", rdf.Severity_INFO, large),
+				newComment("tool1", "info2", rdf.Severity_INFO, large),
+				newComment("tool2", "error1", rdf.Severity_ERROR, large),
+				newComment("tool2", "error2", rdf.Severity_ERROR, large),
+			},
+			want:    []string{"error1", "error2"},
+			dropped: "Dropped 2 of 4 remaining comments",
+		},
+	}
+	nameRe := regexp.MustCompile(`<((?:unknown|info|warning|error)\d?)>`)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body := (&PullRequest{}).remainingCommentsSummary(tt.comments, "https://test/repo/path/blob/sha", "")
+			if len(body) > maxReviewBodySize {
+				t.Errorf("the body has %d bytes, want at most %d", len(body), maxReviewBodySize)
+			}
+			var got []string
+			for _, m := range nameRe.FindAllStringSubmatch(body, -1) {
+				got = append(got, m[1])
+			}
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("comments in the body (-want +got):\n%s", diff)
+			}
+			if tt.dropped == "" {
+				if strings.Contains(body, "Dropped") {
+					t.Error("the body says that comments were dropped")
+				}
+			} else if !strings.Contains(body, tt.dropped) {
+				t.Errorf("the body does not contain %q", tt.dropped)
+			}
+			if o, c := strings.Count(body, "<details>"), strings.Count(body, "</details>"); o != 1 || c != 1 {
+				t.Errorf("got %d opening and %d closing details tags, want 1", o, c)
+			}
+		})
+	}
+}
+
 func TestGitHubPullRequest_Post_NoPermission(t *testing.T) {
 	stdout := os.Stdout
 	r, w, err := os.Pipe()
