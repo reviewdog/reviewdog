@@ -200,6 +200,33 @@ func TestCheck_DiffParserAnnotationMessageNotEmpty(t *testing.T) {
 	}
 }
 
+func TestCheck_toCheckRunAnnotation_message(t *testing.T) {
+	tests := []struct {
+		name    string
+		message string
+		want    string
+	}{
+		{name: "message", message: "test message", want: "test message"},
+		{name: "surrounding whitespace is kept", message: " test message\n", want: " test message\n"},
+		{name: "empty", message: "", want: emptyAnnotationMessage},
+		{name: "only whitespace", message: " \n\t", want: emptyAnnotationMessage},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ch := &Check{ToolName: "tool", Level: "warning"}
+			got := ch.toCheckRunAnnotation(&filter.FilteredDiagnostic{
+				Diagnostic: &rdf.Diagnostic{
+					Message:  tt.message,
+					Location: &rdf.Location{Path: "main.go"},
+				},
+			})
+			if got.GetMessage() != tt.want {
+				t.Errorf("message = %q, want %q", got.GetMessage(), tt.want)
+			}
+		})
+	}
+}
+
 func TestCheck_OK_multiple_update_runs(t *testing.T) {
 	const (
 		name        = "haya14busa-linter"

@@ -207,6 +207,9 @@ func (ch *Check) updateCheckRun(ctx context.Context, checkID int64, opt github.U
 	}
 }
 
+// emptyAnnotationMessage is used for diagnostics without a message.
+const emptyAnnotationMessage = "(no message)"
+
 func (ch *Check) toCheckRunAnnotation(c *filter.FilteredDiagnostic) *github.CheckRunAnnotation {
 	loc := c.Diagnostic.GetLocation()
 	startLine := int(loc.GetRange().GetStart().GetLine())
@@ -214,12 +217,18 @@ func (ch *Check) toCheckRunAnnotation(c *filter.FilteredDiagnostic) *github.Chec
 	if endLine == 0 {
 		endLine = startLine
 	}
+	// GitHub rejects the whole request with 422 if any annotation has an empty
+	// message. Input formats such as rdjson don't require one.
+	message := c.Diagnostic.GetMessage()
+	if strings.TrimSpace(message) == "" {
+		message = emptyAnnotationMessage
+	}
 	a := &github.CheckRunAnnotation{
 		Path:            new(loc.GetPath()),
 		StartLine:       new(startLine),
 		EndLine:         new(endLine),
 		AnnotationLevel: new(ch.annotationLevel(c.Diagnostic.Severity)),
-		Message:         new(c.Diagnostic.GetMessage()),
+		Message:         new(message),
 		Title:           new(ch.buildTitle(c)),
 	}
 	// Annotations only support start_column and end_column on the same line.
