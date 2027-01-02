@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/reviewdog/reviewdog"
@@ -452,6 +454,55 @@ func TestRun(t *testing.T) {
 		}
 		if result.Diagnostics[1].Location.Path != "b.go" || result.Diagnostics[1].Location.Range.Start.Line != 2 || result.Diagnostics[1].Message != "error B" {
 			t.Errorf("diagnostic 1 mismatch: %#v", result.Diagnostics[1])
+		}
+	})
+}
+
+func TestRunAndParse_ParseError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		conf := &Config{Runner: map[string]*Runner{
+			"bad": {Cmd: "echo invalid", Format: "rdjsonl"},
+		}}
+		_, err := RunAndParse(ctx, conf, nil, "", false)
+		if err == nil || !strings.Contains(err.Error(), "failed to unmarshal rdjsonl") {
+			t.Fatalf("expected rdjsonl parse error, got %v", err)
+		}
+	})
+}
+
+func TestRunAndParse_TeeError(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX shell utilities")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	r, w := io.Pipe()
+	_ = r.Close()
+	defer func() { _ = w.Close() }()
+	old := defaultTeeStdout
+	defaultTeeStdout = w
+	defer func() { defaultTeeStdout = old }()
+
+	// Once tee fails, the command must not block on the rest of its output.
+	conf := &Config{Runner: map[string]*Runner{
+		"test": {Cmd: "exec 2>&-; printf '%262144s' x", Format: "rdjsonl"},
+	}}
+	_, err := RunAndParse(ctx, conf, nil, "", true)
+	if !errors.Is(err, io.ErrClosedPipe) || ctx.Err() != nil {
+		t.Fatalf("expected tee error before timeout, got %v (context: %v)", err, ctx.Err())
+	}
+}
+
+func TestParseRunnerOutput_EarlyError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// The parser returns on the first line, leaving more than a scanner buffer unread.
+		stdout := strings.NewReader("invalid\n" + strings.Repeat("x", 64<<10))
+		stderr := strings.NewReader("extra output\n")
+		if _, err := parseRunnerOutput(parser.NewRDJSONLParser(), stdout, stderr); err == nil {
+			t.Fatal("expected malformed rdjsonl to fail")
 		}
 	})
 }

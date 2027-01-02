@@ -61,8 +61,23 @@ func (cb *cmdBuilder) build(ctx context.Context, command string) (*exec.Cmd, io.
 		teeErr io.Reader = stderr
 	)
 	if cb.enableTee {
-		teeOut = io.TeeReader(stdout, cb.teeStdout)
-		teeErr = io.TeeReader(stderr, cb.teeStderr)
+		teeOut = teePipe{io.TeeReader(stdout, cb.teeStdout), stdout}
+		teeErr = teePipe{io.TeeReader(stderr, cb.teeStderr), stderr}
 	}
 	return cmd, teeOut, teeErr, nil
+}
+
+// If the tee destination fails, stop the child from blocking on a full
+// pipe while we wait for it to exit.
+type teePipe struct {
+	tee  io.Reader
+	pipe io.Closer
+}
+
+func (p teePipe) Read(b []byte) (int, error) {
+	n, err := p.tee.Read(b)
+	if err != nil && err != io.EOF {
+		_ = p.pipe.Close()
+	}
+	return n, err
 }
