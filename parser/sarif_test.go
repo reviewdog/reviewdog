@@ -199,6 +199,51 @@ func TestSarifParser_ResultKind(t *testing.T) {
 	}
 }
 
+func TestSarifParser_ExtensionRules(t *testing.T) {
+	const (
+		errorRule   = `{"id": "R1", "helpUri": "https://example.com/error", "defaultConfiguration": {"level": "error"}}`
+		warningRule = `{"id": "R1", "helpUri": "https://example.com/warning", "defaultConfiguration": {"level": "warning"}}`
+	)
+	cases := []struct {
+		name         string
+		tool         string
+		wantSeverity rdf.Severity
+		wantURL      string
+	}{
+		{
+			name:         "rule in an extension",
+			tool:         `{"driver": {"name": "CodeQL"}, "extensions": [{"name": "empty"}, {"name": "pack", "rules": [` + warningRule + `]}]}`,
+			wantSeverity: rdf.Severity_WARNING,
+			wantURL:      "https://example.com/warning",
+		},
+		{
+			name:         "driver rule takes precedence",
+			tool:         `{"driver": {"name": "CodeQL", "rules": [` + errorRule + `]}, "extensions": [{"name": "pack", "rules": [` + warningRule + `]}]}`,
+			wantSeverity: rdf.Severity_ERROR,
+			wantURL:      "https://example.com/error",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			input := `{"version": "2.1.0", "runs": [{"tool": ` + tc.tool + `, "results": [{"ruleId": "R1", "message": {"text": "msg"}}]}]}`
+			diagnostics, err := NewSarifParser().Parse(strings.NewReader(input))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(diagnostics) != 1 {
+				t.Fatalf("len(diagnostics) = %d, want 1", len(diagnostics))
+			}
+			if got := diagnostics[0].GetSeverity(); got != tc.wantSeverity {
+				t.Errorf("severity = %v, want %v", got, tc.wantSeverity)
+			}
+			if got := diagnostics[0].GetCode().GetUrl(); got != tc.wantURL {
+				t.Errorf("code URL = %q, want %q", got, tc.wantURL)
+			}
+		})
+	}
+}
+
 func TestSarifParser_ReplacementInsertedContent(t *testing.T) {
 	// Regression test for https://github.com/reviewdog/reviewdog/issues/2808:
 	// ruff can emit a replacement without the optional insertedContent field.
