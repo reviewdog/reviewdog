@@ -61,6 +61,8 @@ func RunAndParse(ctx context.Context, conf *Config, runners map[string]bool, def
 		g.Go(func() error {
 			defer func() { <-semaphore }()
 			diagnostics, err := parseRunnerOutput(p, stdout, stderr)
+			// Reap the runner after reading both pipes, even if parsing failed.
+			cmdErr := cmd.Wait()
 			if err != nil {
 				return err
 			}
@@ -68,7 +70,6 @@ func RunAndParse(ctx context.Context, conf *Config, runners map[string]bool, def
 			if level == "" {
 				level = defaultLevel
 			}
-			cmdErr := cmd.Wait()
 			results.Store(runnerName, &reviewdog.Result{
 				Name:        runnerName,
 				Level:       level,
@@ -111,6 +112,15 @@ func Run(ctx context.Context, conf *Config, runners map[string]bool, c reviewdog
 	if err != nil {
 		return err
 	}
+
+	// RDJSON and SARIF reports are single JSON documents, so write them after the last runner.
+	var document reviewdog.BulkCommentService
+	switch writer := c.(type) {
+	case *reviewdog.RDJSONCommentWriter, *reviewdog.SARIFCommentWriter:
+		document = writer.(reviewdog.BulkCommentService)
+		c = struct{ reviewdog.CommentService }{writer} // hides Flush from RunFromResult
+	}
+
 	var errs []error
 	results.Range(func(toolname string, result *reviewdog.Result) {
 		if err := result.CheckUnexpectedFailure(); err != nil {
@@ -124,6 +134,9 @@ func Run(ctx context.Context, conf *Config, runners map[string]bool, c reviewdog
 			errs = append(errs, err)
 		}
 	})
+	if document != nil {
+		errs = append(errs, document.Flush(ctx))
+	}
 	return errors.Join(errs...)
 }
 
@@ -192,34 +205,13 @@ func drainReadersConcurrently(readers ...io.Reader) ([]*bytes.Buffer, error) {
 	return bufs, nil
 }
 
-func concurrentMultiReader(readers ...io.Reader) io.Reader {
-	pr, pw := io.Pipe()
-
-	go func() {
-		bufs, err := drainReadersConcurrently(readers...)
-		if err != nil {
-			_ = pw.CloseWithError(err)
-			return
-		}
-		for _, b := range bufs {
-			if _, err := io.Copy(pw, b); err != nil {
-				_ = pw.CloseWithError(err)
-				return
-			}
-		}
-		_ = pw.Close()
-	}()
-
-	return pr
-}
-
 func parseRunnerOutput(p parser.Parser, stdout, stderr io.Reader) ([]*rdf.Diagnostic, error) {
+	bufs, err := drainReadersConcurrently(stdout, stderr)
+	if err != nil {
+		return nil, err
+	}
 	if sp, ok := p.(parser.StreamParser); ok {
-		bufs, err := drainReadersConcurrently(stdout, stderr)
-		if err != nil {
-			return nil, err
-		}
 		return sp.ParseStreams(bufs[0], bufs[1])
 	}
-	return p.Parse(concurrentMultiReader(stdout, stderr))
+	return p.Parse(io.MultiReader(bufs[0], bufs[1]))
 }
