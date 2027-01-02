@@ -43,6 +43,19 @@ func TestGetCodeFenceLength(t *testing.T) {
 			in:   "`````\n````\n```",
 			want: 6,
 		},
+		{
+			in:   "- step\n\n  ```sh\n  make\n  ```\n- next",
+			want: 4,
+		},
+		{
+			in:   "   ````\n   code\n   ````",
+			want: 5,
+		},
+		{
+			// Four spaces make an indented code block, not a fence.
+			in:   "    ```\n    code\n    ```",
+			want: 3,
+		},
 	}
 
 	for _, tt := range tests {

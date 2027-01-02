@@ -9,7 +9,7 @@ require (
 	cloud.google.com/go/datastore v1.29.0
 	gitea.dev/sdk v1.7.0
 	github.com/bradleyfalzon/ghinstallation/v2 v2.19.0
-	github.com/golang-jwt/jwt/v4 v4.5.2
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/go-cmp v0.7.0
 	github.com/google/go-github/v94 v94.0.0
 	github.com/hashicorp/go-version v1.9.0
@@ -21,7 +21,7 @@ require (
 	github.com/mattn/go-shellwords v1.0.18
 	github.com/rakyll/statik v0.1.8
 	github.com/reva2/bitbucket-insights-api v1.0.0
-	github.com/reviewdog/errorformat v0.0.0-20261224070453-de3c288cc8c5
+	github.com/reviewdog/errorformat v0.0.0-20270102043150-6b964449ca57
 	github.com/reviewdog/go-bitbucket v0.0.0-20201024094602-708c3f6a7de0
 	github.com/stretchr/testify v1.12.1
 	github.com/vvakame/sdlog v1.2.0
@@ -51,6 +51,7 @@ require (
 	github.com/felixge/httpsnoop v1.1.0 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
+	github.com/golang-jwt/jwt/v4 v4.5.2 // indirect
 	github.com/golang/groupcache v0.0.0-20241129210726-2c02b8208cf8 // indirect
 	github.com/google/go-github/v88 v88.0.0 // indirect
 	github.com/google/go-querystring v1.2.0 // indirect

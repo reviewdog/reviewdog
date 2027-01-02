@@ -11,8 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### :rocket: Enhancements
 
 ### :bug: Fixes
+- [#3098](https://github.com/reviewdog/reviewdog/pull/3098) Keep the `github-pr-review` review body within GitHub's 65536 character limit when there are too many remaining comments, instead of failing with `422 Body is too long` and posting no comments at all.
+- [#3094](https://github.com/reviewdog/reviewdog/pull/3094) Write one JSON document for all runners in `.reviewdog.yml` with `-reporter=rdjson` and `-reporter=sarif`, instead of one document per runner that repeats earlier findings.
+- [#3093](https://github.com/reviewdog/reviewdog/pull/3093) Release runner processes and buffered output when a parser rejects malformed input in project mode.
 - [#3077](https://github.com/reviewdog/reviewdog/pull/3077) Use the severity and help link of SARIF rules that are defined in tool extensions, as CodeQL does in GitHub Actions.
 - [#3030](https://github.com/reviewdog/reviewdog/pull/3030) Post at most 1000 annotations per `bitbucket-code-report` report, Bitbucket's limit, instead of failing with `400 Bad Request` after the first 1000. The most severe are kept, and the report details and the log say how many issues were found.
+- [#3099](https://github.com/reviewdog/reviewdog/pull/3099) Show filtered findings in the check run summary with the `github-check` and `github-pr-check` reporters, instead of always reporting `Filtered Findings (0)` (fixes [#1935](https://github.com/reviewdog/reviewdog/issues/1935)).
 - [#3029](https://github.com/reviewdog/reviewdog/pull/3029) Show Bitbucket's error message, such as a field over its length limit, when a `bitbucket-code-report` request fails, instead of only `400 Bad Request`.
 - [#3019](https://github.com/reviewdog/reviewdog/pull/3019) Preserve SARIF findings without source locations instead of silently dropping project-wide diagnostics.
 - [#3063](https://github.com/reviewdog/reviewdog/pull/3063) SARIF input no longer fails or truncates paths when a tool such as gosec writes an unescaped relative file path containing `%`, `#` or `?`.
@@ -25,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cut input lines longer than 64 KiB for `-efm`, `-f=<errorformat name>` and runners with `errorformat`, instead of silently dropping every diagnostic after such a line.
 - [#3085](https://github.com/reviewdog/reviewdog/pull/3085) Run in linked git worktrees and submodules, where `.git` is a file, instead of failing with `.git exist but is not a directory`.
 - Accept Gitea and Forgejo servers with a pre-release version, such as `18.0.0-dev`, in `gitea-pr-review` instead of failing with `does not satisfy version constraint >=1.17.0`.
+- [#3100](https://github.com/reviewdog/reviewdog/pull/3100) Keep suggestions with an indented fenced code block, such as one in a Markdown list, in one piece instead of ending them at the inner closing fence.
 
 ### :rotating_light: Breaking changes
 

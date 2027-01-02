@@ -28,6 +28,13 @@ const maxCommentsPerRequest = 30
 
 const maxFileComments = 10
 
+// GitHub rejects a review with a longer body, and all its comments with it:
+//
+//	422 Unprocessable Entity [{Resource: Field: Code: Message:Body is too long (maximum is 65536 characters)}]
+//
+// The body is measured in bytes, which are never fewer than its characters.
+const maxReviewBodySize = 65536
+
 const (
 	invalidSuggestionPre  = "<details><summary>reviewdog suggestion error</summary>"
 	invalidSuggestionPost = "</details>"
@@ -321,22 +328,36 @@ func (g *PullRequest) remainingCommentsSummary(remaining []*reviewdog.Comment, b
 	var sb strings.Builder
 	sb.WriteString("Remaining comments which cannot be posted as a review comment to avoid GitHub Rate Limit\n")
 	sb.WriteString("\n")
+	const detailsEnd = "</details>\n"
+	droppedMsg := func(n int) string {
+		return fmt.Sprintf("\n... (Too many comments. Dropped %d of %d remaining comments)\n", n, len(remaining))
+	}
+	// Leave room for the lines written after the last comment.
+	limit := maxReviewBodySize - len(detailsEnd) - len(droppedMsg(len(remaining)))
+	dropped := 0
 	for tool, comments := range perTool {
-		sb.WriteString("<details>\n")
-		sb.WriteString(fmt.Sprintf("<summary>%s</summary>\n", tool))
-		sb.WriteString("\n")
+		detailsStart := fmt.Sprintf("<details>\n<summary>%s</summary>\n\n", tool)
+		opened := false
 		for _, c := range comments {
-			sb.WriteString("<hr>")
-			sb.WriteString("\n")
-			sb.WriteString("\n")
-			sb.WriteString(commentutil.MarkdownComment(c))
-			sb.WriteString("\n")
-			sb.WriteString("\n")
-			sb.WriteString(githubCodeSnippetURL(baseURL, gitRootPath, c.Result.Diagnostic.GetLocation()))
-			sb.WriteString("\n")
-			sb.WriteString("\n")
+			entry := fmt.Sprintf("<hr>\n\n%s\n\n%s\n\n", commentutil.MarkdownComment(c),
+				githubCodeSnippetURL(baseURL, gitRootPath, c.Result.Diagnostic.GetLocation()))
+			if !opened {
+				entry = detailsStart + entry
+			}
+			if sb.Len()+len(entry) > limit {
+				dropped++
+				continue
+			}
+			sb.WriteString(entry)
+			opened = true
 		}
-		sb.WriteString("</details>\n")
+		if opened {
+			sb.WriteString(detailsEnd)
+		}
+	}
+	if dropped > 0 {
+		log.Printf("reviewdog: dropped %d of %d remaining comments to keep the review body within GitHub's limit", dropped, len(remaining))
+		sb.WriteString(droppedMsg(dropped))
 	}
 	return sb.String()
 }

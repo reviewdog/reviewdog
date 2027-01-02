@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/bradleyfalzon/ghinstallation/v2"
-	"github.com/golang-jwt/jwt/v4"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/go-github/v94/github"
 )
 
@@ -52,7 +52,7 @@ func checkAppJWT(t *testing.T, key *rsa.PrivateKey, authorization string) {
 	var claims jwt.RegisteredClaims
 	if _, err := jwt.ParseWithClaims(token, &claims, func(*jwt.Token) (any, error) {
 		return &key.PublicKey, nil
-	}, jwt.WithValidMethods([]string{"RS256"})); err != nil {
+	}, jwt.WithValidMethods([]string{"RS256"}), jwt.WithIssuedAt()); err != nil {
 		t.Fatalf("invalid JWT: %v", err)
 	}
 	if claims.Issuer != "14" {
