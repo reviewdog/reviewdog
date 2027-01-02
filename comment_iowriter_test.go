@@ -9,6 +9,8 @@ import (
 
 	"github.com/reviewdog/reviewdog/filter"
 	"github.com/reviewdog/reviewdog/proto/rdf"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestUnifiedCommentWriter_Post(t *testing.T) {
@@ -222,6 +224,9 @@ func TestRDJSONCommentWriter_Post(t *testing.T) {
       "message": "message",
       "location": {
         "path": "/path/to/file"
+      },
+      "source": {
+        "name": "tool name"
       }
     },
     {
@@ -259,6 +264,44 @@ func TestRDJSONCommentWriter_Post(t *testing.T) {
 	got := re.ReplaceAllString(strings.TrimSpace(buf.String()), ":")
 	if got != re.ReplaceAllString(strings.TrimSpace(want), ":") {
 		t.Errorf("got\n%v\nwant:\n%v", got, want)
+	}
+}
+
+func TestRDJSONCommentWriter_Post_source(t *testing.T) {
+	tests := []struct {
+		name     string
+		toolName string
+		source   *rdf.Source
+		want     *rdf.Source
+	}{
+		{name: "same tool as the result", toolName: "lint"},
+		{name: "no tool name"},
+		{name: "another tool", toolName: "runner", want: &rdf.Source{Name: "runner"}},
+		{name: "keep source URL", toolName: "runner", source: &rdf.Source{Url: "url"}, want: &rdf.Source{Name: "runner", Url: "url"}},
+		{name: "keep source name", toolName: "runner", source: &rdf.Source{Name: "original"}, want: &rdf.Source{Name: "original"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			cw := NewRDJSONCommentWriter(&buf, "lint")
+			c := &Comment{
+				Result:   &filter.FilteredDiagnostic{Diagnostic: &rdf.Diagnostic{Message: "message", Source: tt.source}},
+				ToolName: tt.toolName,
+			}
+			if err := cw.Post(t.Context(), c); err != nil {
+				t.Fatal(err)
+			}
+			if err := cw.Flush(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			var result rdf.DiagnosticResult
+			if err := protojson.Unmarshal(buf.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if got := result.GetDiagnostics()[0].GetSource(); !proto.Equal(got, tt.want) {
+				t.Errorf("got source %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 

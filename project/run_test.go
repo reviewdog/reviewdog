@@ -72,6 +72,10 @@ func TestRunSingleReportForMultipleRunners(t *testing.T) {
 			var messages []string
 			for _, d := range diagnostics {
 				messages = append(messages, d.GetMessage())
+				// Each runner is named after the message it prints.
+				if got := d.GetSource().GetName(); tt.name == "rdjson" && got != d.GetMessage() {
+					t.Errorf("got source %q for the finding of runner %q", got, d.GetMessage())
+				}
 			}
 			slices.Sort(messages)
 			if !slices.Equal(messages, []string{"alpha", "beta"}) {
