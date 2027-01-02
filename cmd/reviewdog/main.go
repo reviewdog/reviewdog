@@ -270,10 +270,26 @@ func configureLogger(ctx context.Context, logLevel string) {
 func main() {
 	flag.Usage = usage
 	flag.Parse()
-	if err := run(os.Stdin, os.Stdout, opt); err != nil {
+	err := run(os.Stdin, os.Stdout, opt)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "reviewdog: %v\n", err)
-		os.Exit(1)
 	}
+	os.Exit(exitCode(err))
+}
+
+// usageError marks invalid options detected after flag.Parse.
+type usageError struct{ error }
+
+func (e usageError) Unwrap() error { return e.error }
+
+func exitCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	if _, ok := errors.AsType[usageError](err); ok {
+		return 2
+	}
+	return 1
 }
 
 func run(r io.Reader, w io.Writer, opt *option) error {
@@ -315,7 +331,7 @@ func run(r io.Reader, w io.Writer, opt *option) error {
 
 	switch opt.reporter {
 	default:
-		return fmt.Errorf("unknown -reporter: %s", opt.reporter)
+		return usageError{fmt.Errorf("unknown -reporter: %s", opt.reporter)}
 	case "github-check", "github-pr-check":
 		if !skipDoghouseServer() {
 			return runDoghouse(ctx, r, w, opt, isProject)
@@ -501,10 +517,10 @@ func sortedFmts(fs fmts.Fmts) []*fmts.Fmt {
 func diffService(s string, strip int) (reviewdog.DiffService, error) {
 	cmds, err := shellwords.Parse(s)
 	if err != nil {
-		return nil, err
+		return nil, usageError{err}
 	}
 	if len(cmds) < 1 {
-		return nil, errors.New("diff command is empty")
+		return nil, usageError{errors.New("diff command is empty")}
 	}
 	args := cmds[1:]
 	// [Hack] Add `--relative` for git diff command so that it returns relative
@@ -997,7 +1013,7 @@ func newParserFromOpt(opt *option) (parser.Parser, error) {
 		Errorformat: opt.efms,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("fail to create parser. use either -f or -efm: %w", err)
+		return nil, usageError{fmt.Errorf("fail to create parser. use either -f or -efm: %w", err)}
 	}
 	return p, nil
 }

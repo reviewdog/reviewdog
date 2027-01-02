@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### :sparkles: Release Note <!-- optional -->
 
 ### :rocket: Enhancements
+- [#991](https://github.com/reviewdog/reviewdog/issues/991) Return exit code `2` for invalid reporter, input format, and diff command options so CI can distinguish these usage errors from lint findings.
 
 ### :bug: Fixes
 - [#3077](https://github.com/reviewdog/reviewdog/pull/3077) Use the severity and help link of SARIF rules that are defined in tool extensions, as CodeQL does in GitHub Actions.
