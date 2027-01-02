@@ -120,6 +120,12 @@ func NewRDJSONCommentWriter(w io.Writer, toolName string) *RDJSONCommentWriter {
 }
 
 func (cw *RDJSONCommentWriter) Post(_ context.Context, c *Comment) error {
+	// A diagnostic without a source inherits the one of the whole result, so
+	// only name the tool when it differs, e.g. for runners in project config.
+	d := c.Result.Diagnostic
+	if c.ToolName != "" && c.ToolName != cw.toolName && d.GetSource().GetName() == "" {
+		d.Source = &rdf.Source{Name: c.ToolName, Url: d.GetSource().GetUrl()}
+	}
 	cw.comments = append(cw.comments, c)
 	return nil
 }
