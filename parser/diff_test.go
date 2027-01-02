@@ -218,3 +218,60 @@ func TestInsertionAtTopOfFile(t *testing.T) {
 		}
 	}
 }
+
+func TestDiffParser_EmptyLineReplacementVsDeletion(t *testing.T) {
+	tests := map[string]struct {
+		hunk         string
+		wantStartCol int32
+		wantEndLine  int32
+		wantEndCol   int32
+		wantText     string
+	}{
+		"trailing whitespace cleared to blank line": {
+			hunk:         "@@ -1,3 +1,3 @@\n keep\n-  \n+\n after\n",
+			wantStartCol: 1,
+			wantEndLine:  2,
+			wantEndCol:   3,
+			wantText:     "",
+		},
+		"multiple lines replaced by single blank line": {
+			hunk:         "@@ -1,4 +1,3 @@\n keep\n-  \n-    \n+\n after\n",
+			wantStartCol: 1,
+			wantEndLine:  3,
+			wantEndCol:   5,
+			wantText:     "",
+		},
+		"pure line deletion keeps linewise zero columns": {
+			hunk:         "@@ -1,3 +1,2 @@\n keep\n-  \n after\n",
+			wantStartCol: 0,
+			wantEndLine:  2,
+			wantEndCol:   0,
+			wantText:     "",
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			diagnostics, err := NewDiffParser(1).Parse(strings.NewReader("--- a/a.txt\n+++ b/a.txt\n" + tt.hunk))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(diagnostics) != 1 || len(diagnostics[0].GetSuggestions()) != 1 {
+				t.Fatalf("unexpected diagnostics: %+v", diagnostics)
+			}
+			s := diagnostics[0].GetSuggestions()[0]
+			if got := s.GetRange().GetStart().GetColumn(); got != tt.wantStartCol {
+				t.Errorf("start column = %d, want %d", got, tt.wantStartCol)
+			}
+			if got := s.GetRange().GetEnd().GetLine(); got != tt.wantEndLine {
+				t.Errorf("end line = %d, want %d", got, tt.wantEndLine)
+			}
+			if got := s.GetRange().GetEnd().GetColumn(); got != tt.wantEndCol {
+				t.Errorf("end column = %d, want %d", got, tt.wantEndCol)
+			}
+			if got := s.GetText(); got != tt.wantText {
+				t.Errorf("text = %q, want %q", got, tt.wantText)
+			}
+		})
+	}
+}

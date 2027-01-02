@@ -24,10 +24,11 @@ func NewDiffParser(strip int) *DiffParser {
 
 // state data for a diagnostic.
 type dstate struct {
-	startLine     int
-	isInsert      bool
-	newLines      []string
-	originalLines []string // For Diagnostic.original_output
+	startLine      int
+	isInsert       bool
+	lastDeletedLen int
+	newLines       []string
+	originalLines  []string // For Diagnostic.original_output
 }
 
 func (d dstate) build(path string, currentLine int) *rdf.Diagnostic {
@@ -42,9 +43,19 @@ func (d dstate) build(path string, currentLine int) *rdf.Diagnostic {
 		drange.GetEnd().Column = 1
 		drange.GetStart().Column = 1
 	}
+	srange := drange
+	if !d.isInsert && len(d.newLines) == 1 && d.newLines[0] == "" {
+		// Replacing line(s) with a single empty line produces text == "". Encode
+		// the full line content span with columns so reporters replace the line
+		// content with "" instead of emitting an empty suggestion block (delete).
+		srange = &rdf.Range{
+			Start: &rdf.Position{Line: int32(d.startLine), Column: 1},
+			End:   &rdf.Position{Line: int32(currentLine), Column: int32(d.lastDeletedLen + 1)},
+		}
+	}
 	return &rdf.Diagnostic{
 		Location:       &rdf.Location{Path: path, Range: drange},
-		Suggestions:    []*rdf.Suggestion{{Range: drange, Text: text}},
+		Suggestions:    []*rdf.Suggestion{{Range: srange, Text: text}},
 		OriginalOutput: strings.Join(d.originalLines, "\n"),
 	}
 }
@@ -84,6 +95,7 @@ func (p *DiffParser) Parse(r io.Reader) ([]*rdf.Diagnostic, error) {
 					}
 				case diff.LineDeleted:
 					lnum++
+					state.lastDeletedLen = len(diffLine.Content)
 					state.originalLines = append(state.originalLines, buildOriginalLine(path, diffLine))
 					switch prevState {
 					case diff.LineUnchanged:
