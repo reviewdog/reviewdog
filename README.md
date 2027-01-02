@@ -348,7 +348,7 @@ jobs:
         with:
           reviewdog_version: v0.21.3
       - run: |
-          reviewdog -f=sarif -reporter=github-annotations \
+          reviewdog -f=sarif -name=eslint -reporter=github-annotations \
             -filter-mode=nofilter -fail-level=none < "$RUNNER_TEMP/report.sarif"
 ```
 
