@@ -68,7 +68,7 @@ type option struct {
 }
 
 const (
-	diffCmdDoc    = `diff command (e.g. "git diff") for local reporters. Do not use --relative flag for git command.`
+	diffCmdDoc    = `diff command (e.g. "git diff") for local reporters and GitHub annotation reporters. Do not use --relative flag for git command.`
 	diffStripDoc  = "strip NUM leading components from diff file names (equivalent to 'patch -p') (default is 1 for git diff)"
 	efmsDoc       = `list of supported machine-readable format and errorformat (https://github.com/reviewdog/errorformat)`
 	fDoc          = `format name (run -list to see supported format name) for input. It's also used as tool name in review comment if -name is empty`
@@ -339,6 +339,19 @@ func run(r io.Reader, w io.Writer, opt *option) error {
 			ds = &reviewdog.EmptyDiff{}
 			break
 		}
+		if opt.diffCmd != "" {
+			// The diff is supplied locally, so no GitHub API token or CI
+			// metadata is needed to filter the diagnostics. The annotation
+			// reporters report repository-root-relative paths, so the diff must
+			// not be made relative to the current directory.
+			var err error
+			ds, err = diffService(opt.diffCmd, opt.diffStrip, false)
+			if err != nil {
+				return err
+			}
+			cs = githubutils.NewGitHubActionLogWriter(opt.level)
+			break
+		}
 		var err error
 		var isPR bool
 		cs, ds, isPR, err = githubActionLogService(ctx, opt)
@@ -499,7 +512,7 @@ func sortedFmts(fs fmts.Fmts) []*fmts.Fmt {
 	return r
 }
 
-func diffService(s string, strip int) (reviewdog.DiffService, error) {
+func diffService(s string, strip int, relativeToWorkdir bool) (reviewdog.DiffService, error) {
 	cmds, err := shellwords.Parse(s)
 	if err != nil {
 		return nil, err
@@ -510,8 +523,10 @@ func diffService(s string, strip int) (reviewdog.DiffService, error) {
 	args := cmds[1:]
 	// [Hack] Add `--relative` for git diff command so that it returns relative
 	// path to current directory. git diff returns path relative to the project
-	// root directory by default.
-	if len(cmds) > 1 && cmds[0] == "git" && cmds[1] == "diff" {
+	// root directory by default. Reporters which prepend the git-relative
+	// directory to result paths already use root-relative paths, so they pass
+	// relativeToWorkdir=false.
+	if relativeToWorkdir && len(cmds) > 1 && cmds[0] == "git" && cmds[1] == "diff" {
 		args = append([]string{cmds[1], "--relative"}, cmds[2:]...)
 	}
 	cmd := exec.Command(cmds[0], args...)
@@ -1072,7 +1087,7 @@ func localDiffService(opt *option) (reviewdog.DiffService, error) {
 		opt.filterMode = filter.ModeNoFilter
 		return &reviewdog.EmptyDiff{}, nil
 	}
-	return diffService(opt.diffCmd, opt.diffStrip)
+	return diffService(opt.diffCmd, opt.diffStrip, true)
 }
 
 func failLevel(opt *option) reviewdog.FailLevel {
