@@ -112,6 +112,15 @@ func Run(ctx context.Context, conf *Config, runners map[string]bool, c reviewdog
 	if err != nil {
 		return err
 	}
+
+	// RDJSON and SARIF reports are single JSON documents, so write them after the last runner.
+	var document reviewdog.BulkCommentService
+	switch writer := c.(type) {
+	case *reviewdog.RDJSONCommentWriter, *reviewdog.SARIFCommentWriter:
+		document = writer.(reviewdog.BulkCommentService)
+		c = struct{ reviewdog.CommentService }{writer} // hides Flush from RunFromResult
+	}
+
 	var errs []error
 	results.Range(func(toolname string, result *reviewdog.Result) {
 		if err := result.CheckUnexpectedFailure(); err != nil {
@@ -125,6 +134,9 @@ func Run(ctx context.Context, conf *Config, runners map[string]bool, c reviewdog
 			errs = append(errs, err)
 		}
 	})
+	if document != nil {
+		errs = append(errs, document.Flush(ctx))
+	}
 	return errors.Join(errs...)
 }
 

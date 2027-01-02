@@ -3,10 +3,12 @@ package project
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -40,6 +42,44 @@ func (f *fakeCommentService) Post(_ context.Context, c *reviewdog.Comment) error
 }
 
 func (*fakeCommentService) ShouldPrependGitRelDir() bool { return false }
+
+func TestRunSingleReportForMultipleRunners(t *testing.T) {
+	conf := &Config{Runner: map[string]*Runner{
+		"alpha": {Cmd: "echo a.go:1:alpha", Errorformat: []string{"%f:%l:%m"}},
+		"beta":  {Cmd: "echo b.go:1:beta", Errorformat: []string{"%f:%l:%m"}},
+	}}
+	var out bytes.Buffer
+	for _, tt := range []struct {
+		name   string
+		writer reviewdog.CommentService
+		parser parser.Parser
+	}{
+		{"rdjson", reviewdog.NewRDJSONCommentWriter(&out, "lint"), parser.NewRDJSONParser()},
+		{"sarif", reviewdog.NewSARIFCommentWriter(&out, "lint"), parser.NewSarifParser()},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			out.Reset()
+			if err := Run(t.Context(), conf, nil, tt.writer, &reviewdog.EmptyDiff{}, false, filter.ModeNoFilter, reviewdog.FailLevelNone); err != nil {
+				t.Fatal(err)
+			}
+			if !json.Valid(out.Bytes()) {
+				t.Fatalf("want one JSON document, got %s", out.String())
+			}
+			diagnostics, err := tt.parser.Parse(&out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var messages []string
+			for _, d := range diagnostics {
+				messages = append(messages, d.GetMessage())
+			}
+			slices.Sort(messages)
+			if !slices.Equal(messages, []string{"alpha", "beta"}) {
+				t.Errorf("got messages %q, want one from each runner", messages)
+			}
+		})
+	}
+}
 
 func TestRun(t *testing.T) {
 	ctx := context.Background()
