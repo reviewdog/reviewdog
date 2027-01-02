@@ -60,10 +60,14 @@ func countBackticks(s string) int {
 
 	var count int
 	var maxCount int
+	var indent int
 	for _, r := range s {
 		if inBackticks {
 			if r == '`' {
 				count++
+			} else if r == ' ' && count == 0 && indent < 3 {
+				// A code fence may be indented by up to three spaces.
+				indent++
 			} else {
 				inBackticks = false
 				if count > maxCount {
@@ -75,6 +79,7 @@ func countBackticks(s string) int {
 		if r == '\n' {
 			inBackticks = true
 			count = 0
+			indent = 0
 		}
 	}
 	if count > maxCount {
