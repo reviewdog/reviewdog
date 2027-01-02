@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [#3085](https://github.com/reviewdog/reviewdog/pull/3085) Run in linked git worktrees and submodules, where `.git` is a file, instead of failing with `.git exist but is not a directory`.
 - [#3106](https://github.com/reviewdog/reviewdog/pull/3106) Accept Gitea and Forgejo servers with a pre-release version, such as `18.0.0-dev`, in `gitea-pr-review` instead of failing with `does not satisfy version constraint >=1.17.0`.
 - [#3100](https://github.com/reviewdog/reviewdog/pull/3100) Keep suggestions with an indented fenced code block, such as one in a Markdown list, in one piece instead of ending them at the inner closing fence.
+- [#2822](https://github.com/reviewdog/reviewdog/pull/2822) Set a message on `-f=diff` diagnostics, so that the `github-check` and `github-pr-check` reporters no longer fail with `422` because of empty annotation messages (fixes [#924](https://github.com/reviewdog/reviewdog/issues/924)).
 
 ### :rotating_light: Breaking changes
 
