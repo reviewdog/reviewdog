@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -235,6 +236,70 @@ func TestGitHubAnnotationsWithDiffNoToken(t *testing.T) {
 			if got := strings.Contains(output, "context-result"); got != wantContext {
 				t.Errorf("%s %v: context-result=%v, want %v: %q", reporter, mode, got, wantContext, output)
 			}
+		}
+	}
+}
+
+// The annotation reporters report repository-root-relative paths. A real
+// `git diff` run from a subdirectory must therefore not be rewritten with
+// `--relative`, otherwise its working-directory-relative paths never match and
+// every finding is silently dropped.
+func TestGitHubAnnotationsWithGitDiffFromSubdir(t *testing.T) {
+	for _, name := range []string{
+		"REVIEWDOG_GITHUB_API_TOKEN", "GITHUB_ACTIONS", "TRAVIS_REPO_SLUG", "DRONE_REPO", "BITBUCKET_REPO_FULL_NAME",
+		"CI_REPO_OWNER", "CI_REPO_NAME", "CI_COMMIT", "CI_PULL_REQUEST",
+	} {
+		t.Setenv(name, "")
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+
+	repo := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	subdir := filepath.Join(repo, "sub")
+	if err := os.MkdirAll(subdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(subdir, "x.go")
+	if err := os.WriteFile(file, []byte("old\nkeep\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git("init", "-q")
+	git("config", "user.email", "test@example.com")
+	git("config", "user.name", "test")
+	git("add", "sub/x.go")
+	git("commit", "-q", "-m", "initial")
+	if err := os.WriteFile(file, []byte("changed\nkeep\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Chdir(subdir)
+	for _, reporter := range []string{"github-annotations", "github-pr-annotations"} {
+		options := &option{
+			reporter:   reporter,
+			efms:       strslice([]string{"%f:%l: %m"}),
+			filterMode: filter.ModeDefault,
+			diffCmd:    "git diff",
+			diffStrip:  1,
+			logLevel:   "error",
+		}
+		output, err := captureStdout(t, func() error {
+			return run(strings.NewReader("x.go:1: added-result\nx.go:2: context-result\n"), new(bytes.Buffer), options)
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", reporter, err)
+		}
+		if !strings.Contains(output, "added-result") {
+			t.Errorf("%s: missing added-result: %q", reporter, output)
+		}
+		if strings.Contains(output, "context-result") {
+			t.Errorf("%s: unexpected context-result: %q", reporter, output)
 		}
 	}
 }

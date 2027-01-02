@@ -558,8 +558,9 @@ and warnings to `stdout` e.g.
 This reporter requires a valid GitHub API token to generate a diff, but will not
 use the token to report errors. With `-filter-mode=nofilter`, no diff is fetched,
 so token and CI metadata checks are skipped and `-guess` has no effect. Passing
-`-diff` (e.g. `-diff="git diff"`) supplies the diff locally, which also skips
-the token and CI metadata checks.
+`-diff` (e.g. `-diff="git diff"`) supplies the diff locally instead of fetching
+the PR diff: it skips the token and CI metadata checks too, takes precedence over
+the PR diff even when a token is available, and makes `-guess` have no effect.
 
 ### Reporter: GitHub PR Annotations (-reporter=github-pr-annotations)
 
