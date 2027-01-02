@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### :rocket: Enhancements
 
 ### :bug: Fixes
-- Set each finding's `source` to its runner name in `-reporter=rdjson` output when running with `.reviewdog.yml`, as `-reporter=rdjsonl` already does.
+- [#3111](https://github.com/reviewdog/reviewdog/pull/3111) Set each finding's `source` to its runner name in `-reporter=rdjson` output when running with `.reviewdog.yml`, as `-reporter=rdjsonl` already does.
 - [#3094](https://github.com/reviewdog/reviewdog/pull/3094) Write one JSON document for all runners in `.reviewdog.yml` with `-reporter=rdjson` and `-reporter=sarif`, instead of one document per runner that repeats earlier findings.
 - [#3093](https://github.com/reviewdog/reviewdog/pull/3093) Release runner processes and buffered output when a parser rejects malformed input in project mode.
 - [#3077](https://github.com/reviewdog/reviewdog/pull/3077) Use the severity and help link of SARIF rules that are defined in tool extensions, as CodeQL does in GitHub Actions.
