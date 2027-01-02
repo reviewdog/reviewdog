@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### :bug: Fixes
 - [#3030](https://github.com/reviewdog/reviewdog/pull/3030) Post at most 1000 annotations per `bitbucket-code-report` report, Bitbucket's limit, instead of failing with `400 Bad Request` after the first 1000. The most severe are kept, and the report details and the log say how many issues were found.
+- [#3099](https://github.com/reviewdog/reviewdog/pull/3099) Show filtered findings in the check run summary with the `github-check` and `github-pr-check` reporters, instead of always reporting `Filtered Findings (0)` (fixes [#1935](https://github.com/reviewdog/reviewdog/issues/1935)).
 - [#3029](https://github.com/reviewdog/reviewdog/pull/3029) Show Bitbucket's error message, such as a field over its length limit, when a `bitbucket-code-report` request fails, instead of only `400 Bad Request`.
 - [#3019](https://github.com/reviewdog/reviewdog/pull/3019) Preserve SARIF findings without source locations instead of silently dropping project-wide diagnostics.
 - [#3063](https://github.com/reviewdog/reviewdog/pull/3063) SARIF input no longer fails or truncates paths when a tool such as gosec writes an unescaped relative file path containing `%`, `#` or `?`.
