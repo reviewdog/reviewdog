@@ -3,15 +3,20 @@ package project
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/reviewdog/reviewdog"
 	"github.com/reviewdog/reviewdog/filter"
+	"github.com/reviewdog/reviewdog/parser"
 )
 
 type fakeDiffService struct {
@@ -37,6 +42,44 @@ func (f *fakeCommentService) Post(_ context.Context, c *reviewdog.Comment) error
 }
 
 func (*fakeCommentService) ShouldPrependGitRelDir() bool { return false }
+
+func TestRunSingleReportForMultipleRunners(t *testing.T) {
+	conf := &Config{Runner: map[string]*Runner{
+		"alpha": {Cmd: "echo a.go:1:alpha", Errorformat: []string{"%f:%l:%m"}},
+		"beta":  {Cmd: "echo b.go:1:beta", Errorformat: []string{"%f:%l:%m"}},
+	}}
+	var out bytes.Buffer
+	for _, tt := range []struct {
+		name   string
+		writer reviewdog.CommentService
+		parser parser.Parser
+	}{
+		{"rdjson", reviewdog.NewRDJSONCommentWriter(&out, "lint"), parser.NewRDJSONParser()},
+		{"sarif", reviewdog.NewSARIFCommentWriter(&out, "lint"), parser.NewSarifParser()},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			out.Reset()
+			if err := Run(t.Context(), conf, nil, tt.writer, &reviewdog.EmptyDiff{}, false, filter.ModeNoFilter, reviewdog.FailLevelNone); err != nil {
+				t.Fatal(err)
+			}
+			if !json.Valid(out.Bytes()) {
+				t.Fatalf("want one JSON document, got %s", out.String())
+			}
+			diagnostics, err := tt.parser.Parse(&out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var messages []string
+			for _, d := range diagnostics {
+				messages = append(messages, d.GetMessage())
+			}
+			slices.Sort(messages)
+			if !slices.Equal(messages, []string{"alpha", "beta"}) {
+				t.Errorf("got messages %q, want one from each runner", messages)
+			}
+		})
+	}
+}
 
 func TestRun(t *testing.T) {
 	ctx := context.Background()
@@ -167,9 +210,12 @@ func TestRun(t *testing.T) {
 			t.Log(err)
 		}
 		var want string
-		if runtime.GOOS == "darwin" {
+		switch runtime.GOOS {
+		case "darwin":
 			want = "sh: not-found: command not found\n"
-		} else {
+		case "windows":
+			want = "'not-found' is not recognized as an internal or external command,\r\noperable program or batch file.\r\n"
+		default:
 			want = "sh: 1: not-found: not found\n"
 		}
 		if got := buf.String(); got != want {
@@ -217,7 +263,7 @@ func TestRun(t *testing.T) {
 		conf := &Config{
 			Runner: map[string]*Runner{
 				"test": {
-					Cmd:         "echo 'hi'",
+					Cmd:         "echo hi",
 					Errorformat: []string{`%f:%l:%c:%m`},
 				},
 			},
@@ -226,6 +272,9 @@ func TestRun(t *testing.T) {
 			t.Error(err)
 		}
 		want := "hi\n"
+		if runtime.GOOS == "windows" {
+			want = "hi\r\n"
+		}
 		if got := buf.String(); got != want {
 			t.Errorf("got stdout %q, want %q", got, want)
 		}
@@ -330,6 +379,189 @@ func TestRun(t *testing.T) {
 			t.Fatalf("got %d diagnostics, want 1", len(result.Diagnostics))
 		}
 	})
+
+	t.Run("interleaved multiline diagnostics maintain stream affinity", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("requires POSIX shell utilities")
+		}
+
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+
+		conf := &Config{
+			Runner: map[string]*Runner{
+				"test": {
+					Cmd:         "printf 'a.go:1: error A\\n  detail A\\nEND\\n'; printf 'b.go:2: error B\\n  detail B\\nEND\\n' >&2",
+					Errorformat: []string{"%E%f:%l: %m", "%C  %m", "%ZEND"},
+				},
+			},
+		}
+
+		results, err := RunAndParse(ctx, conf, nil, "", false)
+		if err != nil {
+			t.Fatalf("RunAndParse failed: %v", err)
+		}
+
+		result, err := results.Load("test")
+		if err != nil {
+			t.Fatalf("failed to load result: %v", err)
+		}
+		if result.CmdErr != nil {
+			t.Fatalf("unexpected command error: %v", result.CmdErr)
+		}
+		if len(result.Diagnostics) != 2 {
+			t.Fatalf("got %d diagnostics, want 2: %#v", len(result.Diagnostics), result.Diagnostics)
+		}
+		if result.Diagnostics[0].Location.Path != "a.go" || result.Diagnostics[0].Message != "error A\ndetail A" {
+			t.Errorf("diagnostic 0 mismatch: %#v", result.Diagnostics[0])
+		}
+		if result.Diagnostics[1].Location.Path != "b.go" || result.Diagnostics[1].Message != "error B\ndetail B" {
+			t.Errorf("diagnostic 1 mismatch: %#v", result.Diagnostics[1])
+		}
+	})
+
+	t.Run("cross stream continuation lines do not attach across stream boundaries", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("requires POSIX shell utilities")
+		}
+
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+
+		conf := &Config{
+			Runner: map[string]*Runner{
+				"test": {
+					Cmd:         "printf 'a.go:1: error A\\n'; printf '  orphan continuation\\nEND\\nb.go:2: error B\\n  detail B\\nEND\\n' >&2",
+					Errorformat: []string{"%E%f:%l: %m", "%C  %m", "%ZEND"},
+				},
+			},
+		}
+
+		results, err := RunAndParse(ctx, conf, nil, "", false)
+		if err != nil {
+			t.Fatalf("RunAndParse failed: %v", err)
+		}
+
+		result, err := results.Load("test")
+		if err != nil {
+			t.Fatalf("failed to load result: %v", err)
+		}
+		if len(result.Diagnostics) != 2 {
+			t.Fatalf("got %d diagnostics, want 2: %#v", len(result.Diagnostics), result.Diagnostics)
+		}
+		if result.Diagnostics[0].Location.Path != "a.go" || result.Diagnostics[0].Location.Range.Start.Line != 1 || result.Diagnostics[0].Message != "error A" {
+			t.Errorf("diagnostic 0 mismatch: %#v", result.Diagnostics[0])
+		}
+		if result.Diagnostics[1].Location.Path != "b.go" || result.Diagnostics[1].Location.Range.Start.Line != 2 || result.Diagnostics[1].Message != "error B\ndetail B" {
+			t.Errorf("diagnostic 1 mismatch: %#v", result.Diagnostics[1])
+		}
+	})
+
+	t.Run("headers on stdout and details on stderr do not attach across streams", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("requires POSIX shell utilities")
+		}
+
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+
+		conf := &Config{
+			Runner: map[string]*Runner{
+				"test": {
+					Cmd:         "printf 'a.go:1: error A\\nb.go:2: error B\\n'; printf '  detail A\\nEND\\n  detail B\\nEND\\n' >&2",
+					Errorformat: []string{"%E%f:%l: %m", "%C  %m", "%ZEND"},
+				},
+			},
+		}
+
+		results, err := RunAndParse(ctx, conf, nil, "", false)
+		if err != nil {
+			t.Fatalf("RunAndParse failed: %v", err)
+		}
+
+		result, err := results.Load("test")
+		if err != nil {
+			t.Fatalf("failed to load result: %v", err)
+		}
+		if result.CmdErr != nil {
+			t.Fatalf("unexpected command error: %v", result.CmdErr)
+		}
+		if len(result.Diagnostics) != 2 {
+			t.Fatalf("got %d diagnostics, want 2: %#v", len(result.Diagnostics), result.Diagnostics)
+		}
+		if result.Diagnostics[0].Location.Path != "a.go" || result.Diagnostics[0].Location.Range.Start.Line != 1 || result.Diagnostics[0].Message != "error A" {
+			t.Errorf("diagnostic 0 mismatch: %#v", result.Diagnostics[0])
+		}
+		if result.Diagnostics[1].Location.Path != "b.go" || result.Diagnostics[1].Location.Range.Start.Line != 2 || result.Diagnostics[1].Message != "error B" {
+			t.Errorf("diagnostic 1 mismatch: %#v", result.Diagnostics[1])
+		}
+	})
+}
+
+func TestRunAndParse_ParseError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		conf := &Config{Runner: map[string]*Runner{
+			"bad": {Cmd: "echo invalid", Format: "rdjsonl"},
+		}}
+		_, err := RunAndParse(ctx, conf, nil, "", false)
+		if err == nil || !strings.Contains(err.Error(), "failed to unmarshal rdjsonl") {
+			t.Fatalf("expected rdjsonl parse error, got %v", err)
+		}
+	})
+}
+
+func TestRunAndParse_TeeError(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("requires POSIX shell utilities")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	r, w := io.Pipe()
+	_ = r.Close()
+	defer func() { _ = w.Close() }()
+	old := defaultTeeStdout
+	defaultTeeStdout = w
+	defer func() { defaultTeeStdout = old }()
+
+	// Once tee fails, the command must not block on the rest of its output.
+	conf := &Config{Runner: map[string]*Runner{
+		"test": {Cmd: "exec 2>&-; printf '%262144s' x", Format: "rdjsonl"},
+	}}
+	_, err := RunAndParse(ctx, conf, nil, "", true)
+	if !errors.Is(err, io.ErrClosedPipe) || ctx.Err() != nil {
+		t.Fatalf("expected tee error before timeout, got %v (context: %v)", err, ctx.Err())
+	}
+}
+
+func TestParseRunnerOutput_EarlyError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// The parser returns on the first line, leaving more than a scanner buffer unread.
+		stdout := strings.NewReader("invalid\n" + strings.Repeat("x", 64<<10))
+		stderr := strings.NewReader("extra output\n")
+		if _, err := parseRunnerOutput(parser.NewRDJSONLParser(), stdout, stderr); err == nil {
+			t.Fatal("expected malformed rdjsonl to fail")
+		}
+	})
+}
+
+func TestParseRunnerOutput_StructuredFallback(t *testing.T) {
+	p := parser.NewCheckStyleParser()
+	stdout := strings.NewReader(`<?xml version="1.0" encoding="utf-8"?><checkstyle version="4.3"><file name="main.go"><error line="5" column="1" severity="error" message="checkstyle error" source="golint" /></file></checkstyle>`)
+	stderr := strings.NewReader("WARN: build cache miss\n")
+
+	diags, err := parseRunnerOutput(p, stdout, stderr)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(diags) != 1 {
+		t.Fatalf("got %d diagnostics, want 1", len(diags))
+	}
+	if diags[0].Location.Path != "main.go" || diags[0].Message != "checkstyle error" {
+		t.Errorf("unexpected diagnostic: %#v", diags[0])
+	}
 }
 
 func TestFilteredEnviron(t *testing.T) {

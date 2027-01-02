@@ -4,6 +4,9 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"strings"
+
+	"golang.org/x/net/html/charset"
 
 	"github.com/reviewdog/reviewdog/proto/rdf"
 )
@@ -20,7 +23,17 @@ func NewCheckStyleParser() Parser {
 
 func (p *CheckStyleParser) Parse(r io.Reader) ([]*rdf.Diagnostic, error) {
 	var cs = new(CheckStyleResult)
-	if err := xml.NewDecoder(r).Decode(cs); err != nil {
+	rd, hasBOM := stripBOM(r)
+	dec := xml.NewDecoder(rd)
+	dec.CharsetReader = charsetReader
+	if hasBOM {
+		// A byte order mark takes precedence over the declared encoding, and
+		// stripBOM has already decoded the document to UTF-8.
+		dec.CharsetReader = func(_ string, input io.Reader) (io.Reader, error) {
+			return input, nil
+		}
+	}
+	if err := dec.Decode(cs); err != nil {
 		return nil, err
 	}
 	var ds []*rdf.Diagnostic
@@ -48,6 +61,18 @@ func (p *CheckStyleParser) Parse(r io.Reader) ([]*rdf.Diagnostic, error) {
 		}
 	}
 	return ds, nil
+}
+
+// charsetReader decodes declared encodings other than UTF-8 (ISO-8859-1,
+// windows-1252, Shift_JIS, "UTF8", ...), which encoding/xml doesn't handle
+// itself. Without a BOM, a document whose declaration encoding/xml could read
+// is not UTF-16 whatever it declares (e.g. "UTF-16" or its alias "unicode"),
+// so it is passed through as is.
+func charsetReader(label string, input io.Reader) (io.Reader, error) {
+	if _, name := charset.Lookup(label); strings.HasPrefix(name, "utf-16") {
+		return input, nil
+	}
+	return charset.NewReaderLabel(label, input)
 }
 
 // CheckStyleResult represents checkstyle XML result.

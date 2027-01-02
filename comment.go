@@ -2,7 +2,10 @@ package reviewdog
 
 import "context"
 
-var _ BulkCommentService = (*multiCommentService)(nil)
+var (
+	_ BulkCommentService     = (*multiCommentService)(nil)
+	_ FilteredCommentService = (*multiCommentService)(nil)
+)
 
 type multiCommentService struct {
 	services []CommentService
@@ -21,6 +24,17 @@ func (m *multiCommentService) Post(ctx context.Context, c *Comment) error {
 	for _, cs := range m.services {
 		if err := cs.Post(ctx, c); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+func (m *multiCommentService) PostFiltered(ctx context.Context, c *Comment) error {
+	for _, cs := range m.services {
+		if fc, ok := cs.(FilteredCommentService); ok {
+			if err := fc.PostFiltered(ctx, c); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

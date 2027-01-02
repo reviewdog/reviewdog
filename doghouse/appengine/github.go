@@ -12,10 +12,9 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/google/go-github/v92/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/justinas/nosurf"
 	"github.com/vvakame/sdlog/aelog"
-	"golang.org/x/oauth2"
 
 	"github.com/reviewdog/reviewdog/doghouse/server"
 	"github.com/reviewdog/reviewdog/doghouse/server/cookieman"
@@ -89,14 +88,16 @@ type tmplRepo struct {
 }
 
 func (g *GitHubHandler) buildGithubAuthURL(r *http.Request, state string) string {
-	redirURL := *r.URL
-	redirURL.Path = "/gh/_auth/callback"
+	redirURL := doghouseBaseURL(r.Context(), r)
+	redirURL.Path = "/gh_/auth/callback"
 	redirURL.RawQuery = ""
 	redirURL.Fragment = ""
 	const baseURL = "https://github.com/login/oauth/authorize"
-	authURL := fmt.Sprintf("%s?client_id=%s&redirect_url=%s&state=%s",
-		baseURL, g.clientID, redirURL.RequestURI(), state)
-	return authURL
+	query := url.Values{}
+	query.Set("client_id", g.clientID)
+	query.Set("redirect_uri", redirURL.String())
+	query.Set("state", state)
+	return baseURL + "?" + query.Encode()
 }
 
 func (g *GitHubHandler) HandleAuthCallback(w http.ResponseWriter, r *http.Request) {
@@ -227,11 +228,7 @@ func (g *GitHubHandler) HandleGitHubTop(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	ts := oauth2.StaticTokenSource(
-		&oauth2.Token{AccessToken: token},
-	)
-	authClient := NewAuthClient(ctx, http.DefaultTransport, ts)
-	ghcli, err := github.NewClient(github.WithHTTPClient(authClient))
+	ghcli, err := github.NewClient(github.WithAuthToken(token))
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		fmt.Fprintln(w, err)
@@ -376,11 +373,4 @@ func (g *GitHubHandler) handleRepo(ctx context.Context, ghcli *github.Client, w 
 		},
 		CSRFToken: nosurf.Token(r),
 	})
-}
-
-func NewAuthClient(ctx context.Context, base http.RoundTripper, token oauth2.TokenSource) *http.Client {
-	tc := oauth2.NewClient(ctx, token)
-	tr := tc.Transport.(*oauth2.Transport)
-	tr.Base = base
-	return tc
 }

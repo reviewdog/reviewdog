@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,9 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/go-github/v92/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/kylelemons/godebug/pretty"
-	"golang.org/x/oauth2"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/reviewdog/reviewdog"
@@ -29,11 +29,7 @@ func setupGitHubClient() *github.Client {
 	if token == "" {
 		return nil
 	}
-	ts := oauth2.StaticTokenSource(
-		&oauth2.Token{AccessToken: token},
-	)
-	tc := oauth2.NewClient(context.TODO(), ts)
-	client, err := github.NewClient(github.WithHTTPClient(tc))
+	client, err := github.NewClient(github.WithAuthToken(token))
 	if err != nil {
 		return nil
 	}
@@ -58,6 +54,49 @@ func setupEnvs() (cleanup func()) {
 
 func moveToRootDir() {
 	os.Chdir("../..")
+}
+
+func TestBuildNonLineBasedSuggestionRangeEndOmitted(t *testing.T) {
+	c := &reviewdog.Comment{Result: &filter.FilteredDiagnostic{
+		SourceLines: map[int]string{1: "abc"},
+	}}
+	s := &rdf.Suggestion{
+		Range: &rdf.Range{
+			Start: &rdf.Position{Line: 1, Column: 3},
+		},
+		Text: "X",
+	}
+
+	got, err := buildNonLineBasedSuggestion(c, s)
+	if err != nil {
+		t.Fatalf("buildNonLineBasedSuggestion() error = %v", err)
+	}
+	want := "```suggestion\nabXc\n```"
+	if got != want {
+		t.Fatalf("buildNonLineBasedSuggestion() = %q, want %q", got, want)
+	}
+}
+
+func TestBuildNonLineBasedSuggestionRangeEndLineOmitted(t *testing.T) {
+	c := &reviewdog.Comment{Result: &filter.FilteredDiagnostic{
+		SourceLines: map[int]string{1: "abcde"},
+	}}
+	s := &rdf.Suggestion{
+		Range: &rdf.Range{
+			Start: &rdf.Position{Line: 1, Column: 3},
+			End:   &rdf.Position{Column: 5},
+		},
+		Text: "X",
+	}
+
+	got, err := buildNonLineBasedSuggestion(c, s)
+	if err != nil {
+		t.Fatalf("buildNonLineBasedSuggestion() error = %v", err)
+	}
+	want := "```suggestion\nabXe\n```"
+	if got != want {
+		t.Fatalf("buildNonLineBasedSuggestion() = %q, want %q", got, want)
+	}
 }
 
 func TestGitHubPullRequest_Post(t *testing.T) {
@@ -262,26 +301,26 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 		}
 		want := []*github.DraftReviewComment{
 			{
-				Path: new("reviewdog.go"),
+				Path: "reviewdog.go",
 				Side: new("RIGHT"),
 				Line: new(15),
-				Body: new(commentutil.BodyPrefix + "new comment" + "\n<!-- __reviewdog__:xxxxxxxxxx -->\n"),
+				Body: commentutil.BodyPrefix + "new comment" + "\n<!-- __reviewdog__:xxxxxxxxxx -->\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body:      new(commentutil.BodyPrefix + "multiline new comment" + "\n<!-- __reviewdog__:xxxxxxxxxx -->\n"),
+				Body:      commentutil.BodyPrefix + "multiline new comment" + "\n<!-- __reviewdog__:xxxxxxxxxx -->\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"multiline suggestion comment",
 					"```suggestion",
 					"line1",
@@ -290,13 +329,13 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path: new("reviewdog.go"),
+				Path: "reviewdog.go",
 				Side: new("RIGHT"),
 				Line: new(15),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"singleline suggestion comment",
 					"```suggestion",
 					"line1",
@@ -304,28 +343,28 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"invalid lines suggestion comment",
 					invalidSuggestionPre + "GitHub comment range and suggestion line range must be same. L15-L16 v.s. L16-L17" + invalidSuggestionPost,
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(14),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"Use suggestion range as GitHub comment range if the suggestion is in diff context",
 					"```suggestion",
 					"line1",
@@ -334,15 +373,15 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(14),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"Partially invalid suggestions",
 					"```suggestion",
 					"line1",
@@ -352,82 +391,82 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					invalidSuggestionPre + "GitHub comment range and suggestion line range must be same. L14-L16 v.s. L14-L14" + invalidSuggestionPost,
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"non-line based suggestion comment (no source lines)",
 					invalidSuggestionPre + "source lines are not available" + invalidSuggestionPost,
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path: new("reviewdog.go"),
+				Path: "reviewdog.go",
 				Side: new("RIGHT"),
 				Line: new(15),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"range suggestion (single line)",
 					"```suggestion",
 					"haya14busa",
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"range suggestion (multi-line)",
 					"```suggestion",
 					"haya14busa (multi-line)",
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(17),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"range suggestion (line-break, remove)",
 					"```suggestion",
 					"line 15 (content at line 15)",
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path: new("reviewdog.go"),
+				Path: "reviewdog.go",
 				Side: new("RIGHT"),
 				Line: new(15),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"range suggestion (insert)",
 					"```suggestion",
 					"haya14busa",
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path: new("reviewdog.go"),
+				Path: "reviewdog.go",
 				Side: new("RIGHT"),
 				Line: new(15),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"multiple suggestions",
 					"```suggestion",
 					"haya1busa",
@@ -440,28 +479,28 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path: new("reviewdog.go"),
+				Path: "reviewdog.go",
 				Side: new("RIGHT"),
 				Line: new(15),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"range suggestion with start only location",
 					"```suggestion",
 					"haya14busa",
 					"```",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"multiline suggestion comment including a code fence block",
 					"````suggestion",
 					"```",
@@ -470,13 +509,13 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"````",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path: new("reviewdog.go"),
+				Path: "reviewdog.go",
 				Side: new("RIGHT"),
 				Line: new(15),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"singleline suggestion comment including a code fence block",
 					"````suggestion",
 					"```",
@@ -485,15 +524,15 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"````",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"multiline suggestion comment including an empty code fence block",
 					"``````suggestion",
 					"```",
@@ -501,15 +540,15 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"``````",
 					"",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
-				}, "\n") + "\n"),
+				}, "\n") + "\n",
 			},
 			{
-				Path:      new("reviewdog.go"),
+				Path:      "reviewdog.go",
 				Side:      new("RIGHT"),
 				StartSide: new("RIGHT"),
 				StartLine: new(15),
 				Line:      new(16),
-				Body: new(commentutil.BodyPrefix + strings.Join([]string{
+				Body: commentutil.BodyPrefix + strings.Join([]string{
 					"related location test",
 					"<hr>",
 					"",
@@ -521,7 +560,7 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 					"https://test/repo/path/blob/sha/service/github/reviewdog2.go#L14",
 					"<!-- __reviewdog__:xxxxxxxxxx -->",
 					"",
-				}, "\n")),
+				}, "\n"),
 			},
 		}
 		// Replace __reviewdog__ comment so that the test pass regardless of environments.
@@ -529,7 +568,7 @@ https://test/repo/path/blob/sha/reviewdog.go#L18
 		// replacing the metacomment string.
 		for i := 0; i < len(req.Comments); i++ {
 			metaCommentRe := regexp.MustCompile(`__reviewdog__:\S+`)
-			req.Comments[i].Body = new(metaCommentRe.ReplaceAllString(*req.Comments[i].Body, `__reviewdog__:xxxxxxxxxx`))
+			req.Comments[i].Body = metaCommentRe.ReplaceAllString(req.Comments[i].Body, `__reviewdog__:xxxxxxxxxx`)
 		}
 		if diff := pretty.Compare(want, req.Comments); diff != "" {
 			t.Errorf("req.Comments diff: (-got +want)\n%s", diff)
@@ -1367,7 +1406,151 @@ func TestGitHubPullRequest_Post_toomany(t *testing.T) {
 	}
 }
 
+func TestGitHubPullRequest_Post_review_body_limit(t *testing.T) {
+	cwd, _ := os.Getwd()
+	defer os.Chdir(cwd)
+	moveToRootDir()
+	defer setupEnvs()()
+
+	// The first maxCommentsPerRequest comments become review comments, the
+	// remaining ones go to the review body.
+	newComments := func(remainingMessages ...string) []*reviewdog.Comment {
+		messages := append(make([]string, maxCommentsPerRequest), remainingMessages...)
+		comments := make([]*reviewdog.Comment, 0, len(messages))
+		for i, m := range messages {
+			comments = append(comments, &reviewdog.Comment{
+				Result: &filter.FilteredDiagnostic{
+					Diagnostic: &rdf.Diagnostic{
+						Location: &rdf.Location{
+							Path:  "reviewdog.go",
+							Range: &rdf.Range{Start: &rdf.Position{Line: int32(i + 1)}},
+						},
+						Message: m,
+					},
+					InDiffFile:    true,
+					InDiffContext: true,
+				},
+				ToolName: "tool",
+			})
+		}
+		return comments
+	}
+	repeat := func(message string, n int) []string {
+		messages := make([]string, n)
+		for i := range messages {
+			messages[i] = message
+		}
+		return messages
+	}
+	// Size of the body around a single remaining message.
+	overhead := len((&PullRequest{}).remainingCommentsSummary(newComments("")[maxCommentsPerRequest:], "https://test/repo/path/blob/sha", ""))
+	droppedAll := len("\n... (Too many comments. Dropped 1 of 1 remaining comments)\n")
+
+	tests := []struct {
+		name        string
+		remaining   []string
+		wantPosted  int
+		wantDropped string
+	}{
+		{
+			name:       "all remaining comments fit",
+			remaining:  repeat("short message", 100),
+			wantPosted: 100,
+		},
+		{
+			name:        "too many remaining comments",
+			remaining:   repeat(strings.Repeat("a", 900), 200),
+			wantPosted:  62,
+			wantDropped: "Dropped 138 of 200 remaining comments",
+		},
+		{
+			name:        "multibyte messages",
+			remaining:   repeat(strings.Repeat("あ", 300), 200),
+			wantPosted:  62,
+			wantDropped: "Dropped 138 of 200 remaining comments",
+		},
+		{
+			name:        "one oversized comment does not drop the others",
+			remaining:   []string{"before", strings.Repeat("a", maxReviewBodySize), "after"},
+			wantPosted:  2,
+			wantDropped: "Dropped 1 of 3 remaining comments",
+		},
+		{
+			name:       "up to the room kept for the dropped message",
+			remaining:  []string{strings.Repeat("a", maxReviewBodySize-overhead-droppedAll)},
+			wantPosted: 1,
+		},
+		{
+			name:        "one byte into the room kept for the dropped message",
+			remaining:   []string{strings.Repeat("a", maxReviewBodySize-overhead-droppedAll+1)},
+			wantDropped: "Dropped 1 of 1 remaining comments",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var review github.PullRequestReviewRequest
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /repos/o/r/pulls/14/comments", func(w http.ResponseWriter, r *http.Request) {
+				w.Write([]byte("[]"))
+			})
+			mux.HandleFunc("POST /repos/o/r/pulls/14/reviews", func(w http.ResponseWriter, r *http.Request) {
+				if err := json.NewDecoder(r.Body).Decode(&review); err != nil {
+					t.Error(err)
+				}
+				if len(review.GetBody()) > 65536 {
+					w.WriteHeader(http.StatusUnprocessableEntity)
+					w.Write([]byte(`{"message":"Unprocessable Entity","errors":["Body is too long (maximum is 65536 characters)"]}`))
+				}
+			})
+			mux.HandleFunc("GET /repos/o/r", func(w http.ResponseWriter, r *http.Request) {
+				w.Write([]byte(`{"html_url":"https://test/repo/path"}`))
+			})
+			ts := httptest.NewServer(mux)
+			defer ts.Close()
+
+			g := NewGitHubPullRequest(newGitHubClient(t, ts.URL), "o", "r", 14, "sha", "warning", "tool-name")
+			for _, c := range newComments(tt.remaining...) {
+				if err := g.Post(context.Background(), c); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := g.Flush(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := len(review.Comments); got != maxCommentsPerRequest {
+				t.Errorf("got %d review comments, want %d", got, maxCommentsPerRequest)
+			}
+			body := review.GetBody()
+			if got := strings.Count(body, "<hr>"); got != tt.wantPosted {
+				t.Errorf("got %d comments in the review body, want %d", got, tt.wantPosted)
+			}
+			if tt.wantDropped == "" {
+				if strings.Contains(body, "Dropped") {
+					t.Error("the review body says that comments were dropped")
+				}
+			} else if !strings.Contains(body, tt.wantDropped) {
+				t.Errorf("the review body does not contain %q", tt.wantDropped)
+			}
+			if o, c := strings.Count(body, "<details>"), strings.Count(body, "</details>"); o != c || o != min(tt.wantPosted, 1) {
+				t.Errorf("got %d opening and %d closing details tags", o, c)
+			}
+		})
+	}
+}
+
 func TestGitHubPullRequest_Post_NoPermission(t *testing.T) {
+	stdout := os.Stdout
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = w
+	t.Cleanup(func() {
+		os.Stdout = stdout
+		r.Close()
+		w.Close()
+	})
 	cwd, _ := os.Getwd()
 	defer os.Chdir(cwd)
 	moveToRootDir()
@@ -1430,5 +1613,14 @@ func TestGitHubPullRequest_Post_NoPermission(t *testing.T) {
 	}
 	if want := 1; postCommentsAPICalled != want {
 		t.Errorf("GitHub post PullRequest comments API called %v times, want %d times", postCommentsAPICalled, want)
+	}
+	w.Close()
+	os.Stdout = stdout
+	output, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(output), "test message for TestGitHubPullRequest_Post_NoPermission") {
+		t.Fatalf("fallback omitted diagnostic: %s", output)
 	}
 }

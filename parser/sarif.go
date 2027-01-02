@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/haya14busa/go-sarif/sarif"
 	"github.com/reviewdog/reviewdog/proto/rdf"
@@ -23,7 +24,7 @@ func NewSarifParser() Parser {
 
 func (p *SarifParser) Parse(r io.Reader) ([]*rdf.Diagnostic, error) {
 	slf := new(sarif.Sarif)
-	if err := json.NewDecoder(r).Decode(slf); err != nil {
+	if err := json.NewDecoder(decodeBOM(r)).Decode(slf); err != nil {
 		return nil, err
 	}
 	var ds []*rdf.Diagnostic
@@ -41,11 +42,17 @@ func (p *SarifParser) Parse(r io.Reader) ([]*rdf.Diagnostic, error) {
 		}
 		baseURIs := run.OriginalURIBaseIDS
 		rules := map[string]sarif.ReportingDescriptor{}
+		// CodeQL keeps its rules in the query packs, which are tool extensions.
+		for _, extension := range tool.Extensions {
+			for _, rule := range extension.Rules {
+				rules[rule.ID] = rule
+			}
+		}
 		for _, rule := range driver.Rules {
 			rules[rule.ID] = rule
 		}
 		for _, result := range run.Results {
-			if isSuppressed(result.Suppressions) {
+			if isSuppressed(result.Suppressions) || isNotAProblem(result.Kind) {
 				continue
 			}
 			original, err := json.Marshal(result)
@@ -69,7 +76,7 @@ func (p *SarifParser) Parse(r io.Reader) ([]*rdf.Diagnostic, error) {
 			for _, fix := range result.Fixes {
 				for _, artifactChange := range fix.ArtifactChanges {
 					suggestions := []*rdf.Suggestion{}
-					path, err := getPath(artifactChange.ArtifactLocation, baseURIs, basedir)
+					path, err := getPath(artifactChange.ArtifactLocation, baseURIs, run.Artifacts, basedir)
 					if err != nil {
 						// invalid path
 						return nil, err
@@ -87,16 +94,18 @@ func (p *SarifParser) Parse(r io.Reader) ([]*rdf.Diagnostic, error) {
 						}
 						suggestions = append(suggestions, s)
 					}
-					suggestionsMap[path] = suggestions
+					suggestionsMap[filepath.ToSlash(path)] = suggestions
 				}
 			}
 
 			relatedLocs := []*rdf.RelatedLocation{}
 			for _, relLoc := range result.RelatedLocations {
-				loc, err := toRDFormatLocation(relLoc, baseURIs, basedir)
+				loc, err := toRDFormatLocation(relLoc, baseURIs, run.Artifacts, basedir)
 				if err != nil {
 					return nil, err
 				}
+				// Keep related entries even without a physical location to preserve their
+				// messages; RDF cannot represent SARIF logical locations.
 				l := &rdf.RelatedLocation{
 					Location: loc,
 				}
@@ -106,7 +115,11 @@ func (p *SarifParser) Parse(r io.Reader) ([]*rdf.Diagnostic, error) {
 				relatedLocs = append(relatedLocs, l)
 			}
 
-			for _, location := range result.Locations {
+			locations := result.Locations
+			if len(locations) == 0 {
+				locations = []sarif.Location{{}}
+			}
+			for _, location := range locations {
 				var code *rdf.Code
 				if ruleID != "" {
 					code = &rdf.Code{
@@ -116,7 +129,7 @@ func (p *SarifParser) Parse(r io.Reader) ([]*rdf.Diagnostic, error) {
 						code.Url = *rule.HelpURI
 					}
 				}
-				loc, err := toRDFormatLocation(location, baseURIs, basedir)
+				loc, err := toRDFormatLocation(location, baseURIs, run.Artifacts, basedir)
 				if err != nil {
 					return nil, err
 				}
@@ -129,7 +142,7 @@ func (p *SarifParser) Parse(r io.Reader) ([]*rdf.Diagnostic, error) {
 						Url:  informationURI,
 					},
 					Code:             code,
-					Suggestions:      suggestionsMap[loc.GetPath()],
+					Suggestions:      suggestionsMap[filepath.ToSlash(loc.GetPath())],
 					RelatedLocations: relatedLocs,
 					OriginalOutput:   string(original),
 				}
@@ -142,15 +155,20 @@ func (p *SarifParser) Parse(r io.Reader) ([]*rdf.Diagnostic, error) {
 
 func toRDFormatLocation(location sarif.Location,
 	baseURIs map[string]sarif.ArtifactLocation,
+	artifacts []sarif.Artifact,
 	basedir string,
 ) (*rdf.Location, error) {
 	physicalLocation := location.PhysicalLocation
+	if physicalLocation == nil {
+		// SARIF locations may contain only logical location information.
+		return nil, nil
+	}
 	artifactLocation := physicalLocation.ArtifactLocation
 	loc := sarif.ArtifactLocation{}
 	if artifactLocation != nil {
 		loc = *artifactLocation
 	}
-	path, err := getPath(loc, baseURIs, basedir)
+	path, err := getPath(loc, baseURIs, artifacts, basedir)
 	if err != nil {
 		// invalid path
 		return nil, err
@@ -168,8 +186,18 @@ func toRDFormatLocation(location sarif.Location,
 func getPath(
 	l sarif.ArtifactLocation,
 	baseURIs map[string]sarif.ArtifactLocation,
+	artifacts []sarif.Artifact,
 	basedir string,
 ) (string, error) {
+	// SARIF 2.1.0 §3.4.5: an index of -1 (the default) means "not set". An
+	// index that does not lead to an artifact location stays unresolved, the
+	// same as a location with neither uri nor index, so one malformed
+	// location does not fail the whole report.
+	if l.URI == nil && l.Index != nil && *l.Index >= 0 && *l.Index < int64(len(artifacts)) {
+		if loc := artifacts[*l.Index].Location; loc != nil {
+			l = *loc
+		}
+	}
 	uri := ""
 	if l.URI != nil {
 		uri = *l.URI
@@ -178,21 +206,73 @@ func getPath(
 	if l.URIBaseID != nil {
 		urlBaseID = *l.URIBaseID
 	}
-	baseURI := baseURIs[urlBaseID].URI
-	if baseURI != nil && *baseURI != "" {
-		if u, err := url.JoinPath(*baseURI, uri); err == nil {
-			uri = u
+	// SARIF 2.1.0 §3.14.14 allows a base URI to refer to another base ID.
+	// Invalid cycles yield a partially resolved path after at most len(baseURIs) joins.
+	for i := 0; i < len(baseURIs); i++ {
+		if u, err := url.Parse(uri); err == nil && u.IsAbs() {
+			break
 		}
+		base := baseURIs[urlBaseID]
+		if base.URI != nil && *base.URI != "" {
+			rel := uri
+			if _, err := url.Parse(rel); err != nil && !strings.HasPrefix(rel, "file:") {
+				// A plain path such as "100%.go" (see uriPath) is escaped so
+				// that it can be joined; uriPath decodes it again.
+				rel = (&url.URL{Path: rel}).String()
+			}
+			if u, err := url.JoinPath(*base.URI, rel); err == nil {
+				uri = u
+			}
+		}
+		if base.URIBaseID == nil {
+			break
+		}
+		urlBaseID = *base.URIBaseID
 	}
-	parse, err := url.Parse(uri)
-	if err != nil {
-		return "", err
-	}
-	path := parse.Path
+	path := trimDriveLetterSlash(uriPath(uri))
 	if relpath, err := filepath.Rel(basedir, path); err == nil {
 		path = relpath
 	}
 	return path, nil
+}
+
+// uriPath returns the file path a SARIF artifact URI refers to.
+//
+// SARIF requires artifact URIs to be valid URI references, but some tools
+// (gosec, for example) write a relative path as is. Such a path can hold
+// characters that are special in a URI: "100%.go" is not a valid reference,
+// and in "C#/a.go" or "a?b.go" the "#" and "?" would start a fragment or a
+// query. A relative reference never carries a meaningful fragment or query
+// here, so they are kept as part of the path, and so is a reference that does
+// not parse at all.
+func uriPath(uri string) string {
+	u, err := url.Parse(uri)
+	if err != nil {
+		return strings.TrimPrefix(uri, "file://")
+	}
+	if u.Scheme != "" || u.Host != "" {
+		return u.Path
+	}
+	path := u.Path
+	if u.RawQuery != "" || u.ForceQuery {
+		path += "?" + u.RawQuery
+	}
+	if u.Fragment != "" {
+		path += "#" + u.Fragment
+	}
+	return path
+}
+
+// trimDriveLetterSlash drops the leading slash that url.Parse leaves in front
+// of a Windows drive letter: file:///C:/work/a.go has the path "/C:/work/a.go",
+// which filepath.Rel cannot compare with a Windows working directory.
+func trimDriveLetterSlash(path string) string {
+	if len(path) >= 3 && path[0] == '/' && path[2] == ':' &&
+		(path[1] >= 'A' && path[1] <= 'Z' || path[1] >= 'a' && path[1] <= 'z') &&
+		(len(path) == 3 || path[3] == '/') {
+		return path[1:]
+	}
+	return path
 }
 
 // isSuppressed reports whether a SARIF result should be skipped because the
@@ -206,6 +286,14 @@ func isSuppressed(suppressions []sarif.Suppression) bool {
 		}
 	}
 	return false
+}
+
+// isNotAProblem reports whether a SARIF result only records that a rule
+// passed or did not apply to the analysis target. Per SARIF 2.1.0 §3.27.9,
+// such results ("pass" and "notApplicable") do not describe a problem, so
+// there is nothing to report for them.
+func isNotAProblem(kind *sarif.ResultKind) bool {
+	return kind != nil && (*kind == sarif.Pass || *kind == sarif.NotApplicable)
 }
 
 func getText(msg sarif.Message) string {

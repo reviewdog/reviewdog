@@ -820,6 +820,92 @@ func TestBuildSuggestions(t *testing.T) {
 				"",
 			}, "\n"),
 		},
+		{
+			in: buildTestCommentWithSource(
+				"a suggestion with non-line-based bounds",
+				map[int]string{
+					9:  "line-unaffected",
+					10: "line-broken",
+					11: "line-unaffected",
+				},
+				[]*rdf.Suggestion{
+					buildTestsNonLineSuggestion("", 10, 1, 11, 1),
+				},
+			),
+			// since the end line is 11, it will be included, even though we only delete line 10
+			want: strings.Join([]string{
+				"```suggestion:-0+1",
+				"line-unaffected",
+				"```",
+				"",
+			}, "\n"),
+		},
+		{
+			in: buildTestCommentWithSource(
+				"a suggestion with non-line-based bounds",
+				map[int]string{
+					10: "foo bar",
+				},
+				[]*rdf.Suggestion{
+					buildTestsNonLineSuggestion("baz", 10, 5, 10, 8),
+				},
+			),
+			want: strings.Join([]string{
+				"```suggestion:-0+0",
+				"foo baz",
+				"```",
+				"",
+			}, "\n"),
+		},
+		{
+			in: buildTestCommentWithSource(
+				"empty column-based suggestion",
+				map[int]string{10: "foo"},
+				[]*rdf.Suggestion{
+					buildTestsNonLineSuggestion("", 10, 1, 10, 4),
+				},
+			),
+			want: strings.Join([]string{
+				"```suggestion:-0+0",
+				"",
+				"```",
+				"",
+			}, "\n"),
+		},
+		{
+			in: buildTestCommentWithSource(
+				"empty column-based multi-line suggestion",
+				map[int]string{10: "foo", 11: ""},
+				[]*rdf.Suggestion{
+					buildTestsNonLineSuggestion("", 10, 1, 11, 1),
+				},
+			),
+			want: strings.Join([]string{
+				"```suggestion:-0+1",
+				"",
+				"```",
+				"",
+			}, "\n"),
+		},
+		{
+			in: buildTestCommentWithSource(
+				"a suggestion with non-line-based bounds that adds new lines",
+				map[int]string{
+					10: "Foo(bar)",
+				},
+				[]*rdf.Suggestion{
+					buildTestsNonLineSuggestion("if bar == nil:\n    bar = 0\n", 10, 1, 10, 1),
+				},
+			),
+			want: strings.Join([]string{
+				"```suggestion:-0+0",
+				"if bar == nil:",
+				"    bar = 0",
+				"Foo(bar)",
+				"```",
+				"",
+			}, "\n"),
+		},
 	}
 	for _, tt := range tests {
 		suggestion := buildSuggestions(tt.in)
@@ -852,6 +938,20 @@ func TestBuildSuggestionsInvalid(t *testing.T) {
 				"",
 			}, "\n"),
 		},
+	}
+	for _, tt := range tests {
+		suggestion := buildSuggestions(tt.in)
+		if suggestion != tt.want {
+			t.Errorf("got unexpected suggestion.\ngot:\n%s\nwant:\n%s", suggestion, tt.want)
+		}
+	}
+}
+
+func TestBuildSuggestionsRangeEndOmitted(t *testing.T) {
+	tests := []struct {
+		in   *reviewdog.Comment
+		want string
+	}{
 		{
 			in: buildTestComment(
 				"two suggestions, one without range end",
@@ -867,12 +967,55 @@ func TestBuildSuggestionsInvalid(t *testing.T) {
 					buildTestsSuggestion("line1-fixed\nline2-fixed", 10, 11),
 				}),
 			want: strings.Join([]string{
+				"```suggestion:-0+0",
+				"line3-fixed",
+				"line4-fixed",
+				"```",
 				"```suggestion:-0+1",
 				"line1-fixed",
 				"line2-fixed",
 				"```",
 				"",
 			}, "\n"),
+		},
+		{
+			in: buildTestCommentWithSource(
+				"an insertion with non-line-based start and no range end",
+				map[int]string{10: "foo bar"},
+				[]*rdf.Suggestion{
+					{
+						Text: "baz ",
+						Range: &rdf.Range{
+							Start: &rdf.Position{Line: 10, Column: 5},
+						},
+					},
+				},
+			),
+			want: strings.Join([]string{
+				"```suggestion:-0+0",
+				"foo baz bar",
+				"```",
+				"",
+			}, "\n"),
+		},
+		{
+			in: buildTestComment(
+				"a suggestion with non-line-based bounds, but without source",
+				[]*rdf.Suggestion{
+					buildTestsNonLineSuggestion("baz", 10, 5, 10, 8),
+				},
+			),
+			want: "<details><summary>reviewdog suggestion error</summary>source lines are not available</details>\n",
+		},
+		{
+			in: buildTestCommentWithSource(
+				"a suggestion with non-line-based bounds, but without the important lines",
+				map[int]string{9: "x"},
+				[]*rdf.Suggestion{
+					buildTestsNonLineSuggestion("baz", 10, 5, 10, 8),
+				},
+			),
+			want: "<details><summary>reviewdog suggestion error</summary>source line (L=10) is not available for this suggestion</details>\n",
 		},
 	}
 	for _, tt := range tests {
@@ -883,15 +1026,31 @@ func TestBuildSuggestionsInvalid(t *testing.T) {
 	}
 }
 
-func buildTestsSuggestion(text string, start int32, end int32) *rdf.Suggestion {
+func buildTestsNonLineSuggestion(text string, startLine, startCol, endLine, endCol int32) *rdf.Suggestion {
 	return &rdf.Suggestion{
 		Text: text,
 		Range: &rdf.Range{
 			Start: &rdf.Position{
-				Line: start,
+				Line:   startLine,
+				Column: startCol,
 			},
 			End: &rdf.Position{
-				Line: end,
+				Line:   endLine,
+				Column: endCol,
+			},
+		},
+	}
+}
+
+func buildTestsSuggestion(text string, startLine int32, endLine int32) *rdf.Suggestion {
+	return &rdf.Suggestion{
+		Text: text,
+		Range: &rdf.Range{
+			Start: &rdf.Position{
+				Line: startLine,
+			},
+			End: &rdf.Position{
+				Line: endLine,
 			},
 		},
 	}
@@ -901,6 +1060,19 @@ func buildTestComment(message string, suggestions []*rdf.Suggestion) *reviewdog.
 	return &reviewdog.Comment{
 		ToolName: "tool-name",
 		Result: &filter.FilteredDiagnostic{
+			Diagnostic: &rdf.Diagnostic{
+				Message:     message,
+				Suggestions: suggestions,
+			},
+		},
+	}
+}
+
+func buildTestCommentWithSource(message string, source map[int]string, suggestions []*rdf.Suggestion) *reviewdog.Comment {
+	return &reviewdog.Comment{
+		ToolName: "tool-name",
+		Result: &filter.FilteredDiagnostic{
+			SourceLines: source,
 			Diagnostic: &rdf.Diagnostic{
 				Message:     message,
 				Suggestions: suggestions,

@@ -1,6 +1,7 @@
 package github
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -9,9 +10,11 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/google/go-github/v92/github"
+	"github.com/google/go-github/v94/github"
+	"github.com/reviewdog/errorformat"
 	"github.com/reviewdog/reviewdog"
 	"github.com/reviewdog/reviewdog/filter"
 	"github.com/reviewdog/reviewdog/parser"
@@ -234,7 +237,7 @@ func TestCheck_OK_multiple_update_runs(t *testing.T) {
 		switch len(req.GetOutput().Annotations) {
 		case 0:
 			if req.GetConclusion() != conclusion {
-				t.Errorf("UpdateCheckRunOptions.Conclusion = %q, want %q", req.GetConclusion(), conclusion)
+				t.Errorf("UpdateCheckRunRequest.Conclusion = %q, want %q", req.GetConclusion(), conclusion)
 			}
 		case maxAnnotationsPerRequest, 1: // Expected
 		default:
@@ -356,7 +359,7 @@ func TestCheck_setToolNameForEachRun(t *testing.T) {
 	checkRunNum := 0
 	mux.HandleFunc("/repos/haya14busa/reviewdog/check-runs", func(w http.ResponseWriter, r *http.Request) {
 		checkRunNum++
-		var req github.CreateCheckRunOptions
+		var req github.CreateCheckRunRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Error(err)
 		}
@@ -488,5 +491,133 @@ func TestCheck_setToolNameForEachRun(t *testing.T) {
 	}
 	if err := check.Flush(context.Background()); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestCheck_update_retried_after_404(t *testing.T) {
+	defer func(d time.Duration) { checkRunRetryDelay = d }(checkRunRetryDelay)
+	checkRunRetryDelay = time.Millisecond
+
+	for _, tc := range []struct {
+		name     string
+		notFound int
+		wantErr  bool
+	}{
+		{"recovers", 2, false},
+		{"gives up", checkRunUpdateAttempts, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var patches int
+			mux := http.NewServeMux()
+			mux.HandleFunc("/repos/o/r/check-runs", func(w http.ResponseWriter, r *http.Request) {
+				if err := json.NewEncoder(w).Encode(&github.CheckRun{ID: new(int64(1414))}); err != nil {
+					t.Error(err)
+				}
+			})
+			mux.HandleFunc("/repos/o/r/check-runs/1414", func(w http.ResponseWriter, r *http.Request) {
+				patches++
+				if patches <= tc.notFound {
+					http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
+					return
+				}
+				if err := json.NewEncoder(w).Encode(&github.CheckRun{ID: new(int64(1414))}); err != nil {
+					t.Error(err)
+				}
+			})
+			ts := httptest.NewServer(mux)
+			defer ts.Close()
+
+			check, err := NewGitHubCheck(newGitHubClient(t, ts.URL), "o", "r", 1, "sha", "", "tool")
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = check.Flush(context.Background())
+			if gotErr := err != nil; gotErr != tc.wantErr {
+				t.Fatalf("Flush() error = %v, want error %v", err, tc.wantErr)
+			}
+			if want := min(tc.notFound+1, checkRunUpdateAttempts); patches != want {
+				t.Errorf("PATCH requests = %d, want %d", patches, want)
+			}
+		})
+	}
+}
+
+func TestCheck_MultiCommentService_filtered_findings(t *testing.T) {
+	var completedSummary string
+	var postedAnnotations int
+	mux := http.NewServeMux()
+	mux.HandleFunc("/repos/o/r/check-runs", func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewEncoder(w).Encode(&github.CheckRun{ID: new(int64(1414))}); err != nil {
+			t.Error(err)
+		}
+	})
+	mux.HandleFunc("/repos/o/r/check-runs/1414", func(w http.ResponseWriter, r *http.Request) {
+		var req github.CheckRun
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+		}
+		postedAnnotations += len(req.GetOutput().Annotations)
+		if req.GetStatus() == "completed" {
+			completedSummary = req.GetOutput().GetSummary()
+		}
+		if err := json.NewEncoder(w).Encode(&github.CheckRun{ID: new(int64(1414))}); err != nil {
+			t.Error(err)
+		}
+	})
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+
+	check, err := NewGitHubCheck(newGitHubClient(t, ts.URL), "o", "r", 1, "sha", "warning", "eslint")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout bytes.Buffer
+	cs := reviewdog.MultiCommentService(check, reviewdog.NewRawCommentWriter(&stdout))
+	efm, err := errorformat.NewErrorformat([]string{`%f:%l:%c: %m`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	diffText := `diff --git a/service/github/sample.go b/service/github/sample.go
+--- a/service/github/sample.go
++++ b/service/github/sample.go
+@@ -1,3 +1,4 @@
+ package sample
+ 
++var added int
+ var unchanged int
+`
+	lintOutput := strings.Join([]string{
+		"sample.go:3:1: added line finding",
+		"sample.go:4:1: unchanged line finding",
+	}, "\n") + "\n"
+
+	app := reviewdog.NewReviewdog(
+		"eslint",
+		parser.NewErrorformatParser(efm),
+		cs,
+		reviewdog.NewDiffString(diffText, 1),
+		filter.ModeAdded,
+		reviewdog.FailLevelDefault,
+	)
+	if err := app.Run(context.Background(), strings.NewReader(lintOutput)); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+
+	if postedAnnotations != 1 {
+		t.Errorf("posted annotations = %d, want 1", postedAnnotations)
+	}
+	if got, want := strings.TrimSpace(stdout.String()), "sample.go:3:1: added line finding"; got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
+	}
+	for _, want := range []string{
+		"<summary>Findings (1)</summary>",
+		"added line finding",
+		"<summary>Filtered Findings (1)</summary>",
+		"unchanged line finding",
+	} {
+		if !strings.Contains(completedSummary, want) {
+			t.Errorf("check summary missing %q:\n%s", want, completedSummary)
+		}
 	}
 }

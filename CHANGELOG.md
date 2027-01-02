@@ -11,8 +11,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### :rocket: Enhancements
 
 ### :bug: Fixes
+- [#3098](https://github.com/reviewdog/reviewdog/pull/3098) Keep the `github-pr-review` review body within GitHub's 65536 character limit when there are too many remaining comments, instead of failing with `422 Body is too long` and posting no comments at all.
+- [#3094](https://github.com/reviewdog/reviewdog/pull/3094) Write one JSON document for all runners in `.reviewdog.yml` with `-reporter=rdjson` and `-reporter=sarif`, instead of one document per runner that repeats earlier findings.
+- [#3093](https://github.com/reviewdog/reviewdog/pull/3093) Release runner processes and buffered output when a parser rejects malformed input in project mode.
+- [#3077](https://github.com/reviewdog/reviewdog/pull/3077) Use the severity and help link of SARIF rules that are defined in tool extensions, as CodeQL does in GitHub Actions.
+- [#3103](https://github.com/reviewdog/reviewdog/pull/3103) `-reporter=github-annotations` and `-reporter=github-pr-annotations` accept a local diff via `-diff` without requiring `REVIEWDOG_GITHUB_API_TOKEN` or the `CI_REPO_OWNER`, `CI_REPO_NAME` and `CI_COMMIT` environment variables, instead of failing with `environment variable $REVIEWDOG_GITHUB_API_TOKEN is not set`. `-diff` now takes precedence over the PR diff even when a token is available, so on a push build (no PR number) with a clean tree, `-diff="git diff" -fail-level=any` reports nothing and exits 0 instead of reporting every diagnostic and exiting 1.
+- [#3030](https://github.com/reviewdog/reviewdog/pull/3030) Post at most 1000 annotations per `bitbucket-code-report` report, Bitbucket's limit, instead of failing with `400 Bad Request` after the first 1000. The most severe are kept, and the report details and the log say how many issues were found.
+- [#3099](https://github.com/reviewdog/reviewdog/pull/3099) Show filtered findings in the check run summary with the `github-check` and `github-pr-check` reporters, instead of always reporting `Filtered Findings (0)` (fixes [#1935](https://github.com/reviewdog/reviewdog/issues/1935)).
+- [#3029](https://github.com/reviewdog/reviewdog/pull/3029) Show Bitbucket's error message, such as a field over its length limit, when a `bitbucket-code-report` request fails, instead of only `400 Bad Request`.
+- [#3019](https://github.com/reviewdog/reviewdog/pull/3019) Preserve SARIF findings without source locations instead of silently dropping project-wide diagnostics.
+- [#3063](https://github.com/reviewdog/reviewdog/pull/3063) SARIF input no longer fails or truncates paths when a tool such as gosec writes an unescaped relative file path containing `%`, `#` or `?`.
+- [#3006](https://github.com/reviewdog/reviewdog/pull/3006) Accept input that starts with a UTF-8 or UTF-16 byte order mark (e.g. Windows PowerShell's `>` / `Out-File`) for every input format instead of failing or dropping the first diagnostic.
+- [#2994](https://github.com/reviewdog/reviewdog/pull/2994) Avoid a panic when SARIF primary or related locations contain only logical location information.
+- [#3001](https://github.com/reviewdog/reviewdog/pull/3001) Parse checkstyle XML that declares a non-UTF-8 encoding such as ISO-8859-1, windows-1252, Shift_JIS or `UTF8`.
+- Resolve chained SARIF URI base IDs for diagnostic paths, related locations, and suggestions.
+- Match SARIF suggestions across native and slash-separated paths on Windows.
+- [#2927](https://github.com/reviewdog/reviewdog/pull/2927) Skip blank and whitespace-only lines in `-f=rdjsonl` input instead of failing to parse.
+- Cut input lines longer than 64 KiB for `-efm`, `-f=<errorformat name>` and runners with `errorformat`, instead of silently dropping every diagnostic after such a line.
+- [#3085](https://github.com/reviewdog/reviewdog/pull/3085) Run in linked git worktrees and submodules, where `.git` is a file, instead of failing with `.git exist but is not a directory`.
+- [#3106](https://github.com/reviewdog/reviewdog/pull/3106) Accept Gitea and Forgejo servers with a pre-release version, such as `18.0.0-dev`, in `gitea-pr-review` instead of failing with `does not satisfy version constraint >=1.17.0`.
+- [#3100](https://github.com/reviewdog/reviewdog/pull/3100) Keep suggestions with an indented fenced code block, such as one in a Markdown list, in one piece instead of ending them at the inner closing fence.
 
 ### :rotating_light: Breaking changes
+
+## [v0.21.3] - 2026-11-07
+
+### :rocket: Enhancements
+- [#2059](https://github.com/reviewdog/reviewdog/pull/2059) Add support for range suggestions to `gitlab-mr-discussion` reporter
+
+### :bug: Fixes
+- [#2944](https://github.com/reviewdog/reviewdog/pull/2944) Make SARIF `file://` paths with a Windows drive letter relative, instead of leaving a leading slash in front of `C:`.
+- [#2931](https://github.com/reviewdog/reviewdog/pull/2931) Allow GitHub annotation reporters to run with `-filter-mode=nofilter` without a GitHub token or repository metadata.
+- [#2917](https://github.com/reviewdog/reviewdog/pull/2917) Include git's stderr in the error when `git merge-base` or `git diff` fails for GitLab and Gerrit, instead of only reporting `exit status 128`.
+- [#2910](https://github.com/reviewdog/reviewdog/pull/2910) Keep `git diff` warnings on stderr out of the diff when GitHub and Gitea fall back to the git command, so the diff still parses.
+- [#2891](https://github.com/reviewdog/reviewdog/pull/2891) Skip SARIF results whose `kind` is `pass` or `notApplicable` instead of reporting them as diagnostics.
+- [#2865](https://github.com/reviewdog/reviewdog/pull/2865) Retry a GitHub Checks update that gets 404 right after the check run is created, instead of leaving it in_progress.
+- [#2857](https://github.com/reviewdog/reviewdog/pull/2857) Place `-f=diff` suggestions that insert lines at the top of a file on line 1, instead of shifting that hunk's suggestions one line down.
+- [#2856](https://github.com/reviewdog/reviewdog/pull/2856) Normalize Windows diagnostic paths when the tool reports a different path casing.
+- [#2849](https://github.com/reviewdog/reviewdog/pull/2849) Preserve informational diagnostic severity as `note` when emitting SARIF.
+- [#2850](https://github.com/reviewdog/reviewdog/pull/2850) Send an encoded absolute OAuth `redirect_uri` targeting the registered Doghouse callback route.
+- [#2851](https://github.com/reviewdog/reviewdog/pull/2851) Allow the installation-store transaction to insert an account's first installation record.
+- [#2848](https://github.com/reviewdog/reviewdog/pull/2848) Preserve diagnostic annotations when GitHub review publication falls back to Actions logging after a permission error.
+- [#2847](https://github.com/reviewdog/reviewdog/pull/2847) Reject null runner definitions with a configuration error and avoid a panic for a single-word `git` diff command.
+- [#2823](https://github.com/reviewdog/reviewdog/pull/2823) Fall back to the paginated "list pull request files" API when GitHub's diff API rejects pull requests with more than 300 changed files (fixes [#2150](https://github.com/reviewdog/reviewdog/issues/2150)).
+- [#2826](https://github.com/reviewdog/reviewdog/issues/2826) Bitbucket: keep an annotation that another runner already reported for the same diagnostic, instead of leaving that runner's report without it.
+- [#2833](https://github.com/reviewdog/reviewdog/issues/2833) Resolve SARIF artifact locations that refer to entries in `run.artifacts` by index.
 
 ## [v0.21.2] - 2026-09-19
 
@@ -344,7 +387,8 @@ $ cd subdir/ && reviewdog -filter-mode=file -fail-on-error -reporter=github-pr-r
 
 See https://github.com/reviewdog/reviewdog/releases for older release note.
 
-[Unreleased]: https://github.com/reviewdog/reviewdog/compare/v0.21.2...HEAD
+[Unreleased]: https://github.com/reviewdog/reviewdog/compare/v0.21.3...HEAD
+[v0.21.3]: https://github.com/reviewdog/reviewdog/compare/v0.21.2...v0.21.3
 [v0.21.2]: https://github.com/reviewdog/reviewdog/compare/v0.21.1...v0.21.2
 [v0.21.1]: https://github.com/reviewdog/reviewdog/compare/v0.21.0...v0.21.1
 [v0.21.0]: https://github.com/reviewdog/reviewdog/compare/v0.20.3...v0.21.0

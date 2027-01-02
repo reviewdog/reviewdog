@@ -19,9 +19,9 @@ import (
 
 	gitea "gitea.dev/sdk"
 	"golang.org/x/build/gerrit"
-	"golang.org/x/oauth2"
 
-	"github.com/google/go-github/v92/github"
+	"github.com/google/go-github/v94/github"
+	"github.com/hashicorp/go-version"
 	"github.com/mattn/go-shellwords"
 	"github.com/reviewdog/errorformat/fmts"
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
@@ -68,7 +68,7 @@ type option struct {
 }
 
 const (
-	diffCmdDoc    = `diff command (e.g. "git diff") for local reporters. Do not use --relative flag for git command.`
+	diffCmdDoc    = `diff command (e.g. "git diff") for local reporters and GitHub annotation reporters. Do not use --relative flag for git command.`
 	diffStripDoc  = "strip NUM leading components from diff file names (equivalent to 'patch -p') (default is 1 for git diff)"
 	efmsDoc       = `list of supported machine-readable format and errorformat (https://github.com/reviewdog/errorformat)`
 	fDoc          = `format name (run -list to see supported format name) for input. It's also used as tool name in review comment if -name is empty`
@@ -333,6 +333,25 @@ func run(r io.Reader, w io.Writer, opt *option) error {
 		ds = ghDiffService
 		cs = reviewdog.MultiCommentService(checkService, cs)
 	case "github-annotations", "github-pr-annotations":
+		if opt.filterMode == filter.ModeNoFilter {
+			// No diff or pull request lookup is needed when reporting all diagnostics.
+			cs = githubutils.NewGitHubActionLogWriter(opt.level)
+			ds = &reviewdog.EmptyDiff{}
+			break
+		}
+		if opt.diffCmd != "" {
+			// The diff is supplied locally, so no GitHub API token or CI
+			// metadata is needed to filter the diagnostics. The annotation
+			// reporters report repository-root-relative paths, so the diff must
+			// not be made relative to the current directory.
+			var err error
+			ds, err = diffService(opt.diffCmd, opt.diffStrip, false)
+			if err != nil {
+				return err
+			}
+			cs = githubutils.NewGitHubActionLogWriter(opt.level)
+			break
+		}
 		var err error
 		var isPR bool
 		cs, ds, isPR, err = githubActionLogService(ctx, opt)
@@ -493,7 +512,7 @@ func sortedFmts(fs fmts.Fmts) []*fmts.Fmt {
 	return r
 }
 
-func diffService(s string, strip int) (reviewdog.DiffService, error) {
+func diffService(s string, strip int, relativeToWorkdir bool) (reviewdog.DiffService, error) {
 	cmds, err := shellwords.Parse(s)
 	if err != nil {
 		return nil, err
@@ -504,8 +523,10 @@ func diffService(s string, strip int) (reviewdog.DiffService, error) {
 	args := cmds[1:]
 	// [Hack] Add `--relative` for git diff command so that it returns relative
 	// path to current directory. git diff returns path relative to the project
-	// root directory by default.
-	if cmds[0] == "git" && cmds[1] == "diff" {
+	// root directory by default. Reporters which prepend the git-relative
+	// directory to result paths already use root-relative paths, so they pass
+	// relativeToWorkdir=false.
+	if relativeToWorkdir && len(cmds) > 1 && cmds[0] == "git" && cmds[1] == "diff" {
 		args = append([]string{cmds[1], "--relative"}, cmds[2:]...)
 	}
 	cmd := exec.Command(cmds[0], args...)
@@ -631,7 +652,30 @@ func giteaClient(ctx context.Context, url, token string) (*gitea.Client, error) 
 		return nil, err
 	}
 
-	return client, client.CheckServerVersionConstraint(ctx, ">=1.17.0")
+	return client, checkGiteaVersion(ctx, client, url)
+}
+
+// minGiteaVersion is the oldest Gitea version the gitea-pr-review reporter
+// supports.
+var minGiteaVersion = version.Must(version.NewVersion("1.17.0"))
+
+// checkGiteaVersion returns an error if the server is older than
+// minGiteaVersion. It compares the version without its pre-release part: a
+// constraint such as ">=1.17.0" rejects every pre-release version, for example
+// "18.0.0-dev-447-028734c00e+gitea-1.22.0" of Forgejo.
+func checkGiteaVersion(ctx context.Context, client *gitea.Client, url string) error {
+	raw, _, err := client.Meta.ServerVersion(ctx)
+	if err != nil {
+		return err
+	}
+	serverVersion, err := version.NewVersion(raw)
+	if err != nil {
+		return fmt.Errorf("failed to parse the version of the gitea server at %s: %w", url, err)
+	}
+	if serverVersion.Core().LessThan(minGiteaVersion) {
+		return fmt.Errorf("gitea server at %s has version %s, but reviewdog needs %s or later", url, raw, minGiteaVersion)
+	}
+	return nil
 }
 
 func githubService(ctx context.Context, opt *option) (gs *githubservice.PullRequest, isPR bool, err error) {
@@ -712,7 +756,7 @@ func githubBuildInfoWithClient(ctx context.Context) (*cienv.BuildInfo, *github.C
 	if err != nil {
 		return nil, nil, err
 	}
-	client, err := githubClient(ctx, token)
+	client, err := githubClient(token)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -757,18 +801,14 @@ func getPullRequestIDByBranchOrCommit(ctx context.Context, client *github.Client
 	return *pullRequests.Issues[0].Number, nil
 }
 
-func githubClient(ctx context.Context, token string) (*github.Client, error) {
-	ctx = context.WithValue(ctx, oauth2.HTTPClient, newHTTPClient())
-	ts := oauth2.StaticTokenSource(
-		&oauth2.Token{AccessToken: token},
-	)
-	tc := oauth2.NewClient(ctx, ts)
+func githubClient(token string) (*github.Client, error) {
 	baseURL, err := githubBaseURL()
 	if err != nil {
 		return nil, err
 	}
 	client, err := github.NewClient(
-		github.WithHTTPClient(tc),
+		github.WithTransport(newHTTPClient().Transport),
+		github.WithAuthToken(token),
 		github.WithURLs(new(baseURL.String()), nil),
 	)
 	if err != nil {
@@ -1047,7 +1087,7 @@ func localDiffService(opt *option) (reviewdog.DiffService, error) {
 		opt.filterMode = filter.ModeNoFilter
 		return &reviewdog.EmptyDiff{}, nil
 	}
-	return diffService(opt.diffCmd, opt.diffStrip)
+	return diffService(opt.diffCmd, opt.diffStrip, true)
 }
 
 func failLevel(opt *option) reviewdog.FailLevel {
