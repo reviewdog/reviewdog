@@ -3,6 +3,7 @@ package commentutil
 import (
 	"fmt"
 	"log"
+	"slices"
 	"strings"
 
 	"github.com/reviewdog/reviewdog"
@@ -94,5 +95,27 @@ func severity(c *reviewdog.Comment) string {
 		return "📝"
 	default:
 		return ""
+	}
+}
+
+// SortBySeverity returns a copy of comments with the most severe first: ERROR,
+// then WARNING, then INFO and unknown severity. Comments of the same severity
+// keep their order.
+func SortBySeverity(comments []*reviewdog.Comment) []*reviewdog.Comment {
+	sorted := slices.Clone(comments)
+	slices.SortStableFunc(sorted, func(a, b *reviewdog.Comment) int {
+		return severityRank(a) - severityRank(b)
+	})
+	return sorted
+}
+
+func severityRank(c *reviewdog.Comment) int {
+	switch c.Result.Diagnostic.GetSeverity() {
+	case rdf.Severity_ERROR:
+		return 0
+	case rdf.Severity_WARNING:
+		return 1
+	default:
+		return 2
 	}
 }
